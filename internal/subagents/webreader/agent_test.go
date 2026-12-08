@@ -145,8 +145,13 @@ func fakeWebTools(t *testing.T, err error) *fakePack {
 	return pack
 }
 
-func newLLMConfig(server *modelServer) llm.Config {
-	return llm.Config{Provider: llm.ProviderOllama, Model: "test", BaseURL: server.url}
+func newLLM(t *testing.T, server *modelServer) *llm.LLM {
+	t.Helper()
+
+	client, err := llm.New(llm.Config{Provider: llm.ProviderOllama, BaseURL: server.url})
+	require.NoError(t, err)
+
+	return client
 }
 
 func TestRegister(t *testing.T) {
@@ -157,7 +162,7 @@ func TestRegister(t *testing.T) {
 		manager := subagent.NewManager()
 		expected := []subagent.Info{{Name: "web-reader", Description: description}}
 		// when
-		closeFn, err := Register(context.Background(), manager, newLLMConfig(server))
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -170,7 +175,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLMConfig(server))
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 		// when
@@ -187,7 +192,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLMConfig(server))
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 
@@ -207,7 +212,7 @@ func TestRegister(t *testing.T) {
 		web := fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLMConfig(server))
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
 		require.NoError(t, err)
 		// when
 		closeFn()
@@ -222,7 +227,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, failure)
 		manager := subagent.NewManager()
 		// when
-		_, err := Register(context.Background(), manager, newLLMConfig(server))
+		_, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "web tools: ")

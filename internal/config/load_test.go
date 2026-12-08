@@ -66,7 +66,7 @@ func TestLoad(t *testing.T) {
 		result, err := Load()
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, testModel, result.LLMConfig().Model)
+		assert.Equal(t, testModel, result.LLM.Model)
 		assert.Equal(t, "sk-test", result.LLMConfig().APIKey)
 		assert.Equal(t, []string{"removing-ai-tells"}, result.Skills)
 		assert.Equal(t, []string{"yfinance-mcp"}, result.MCPsOn)

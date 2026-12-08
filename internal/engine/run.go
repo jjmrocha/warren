@@ -18,7 +18,7 @@ import (
 
 func Run(ctx context.Context, cfg *config.Config, sessionID string) error {
 	// Initialize the LLM
-	llmClient, err := llm.New(ctx, cfg.LLMConfig())
+	llmClient, err := llm.New(cfg.LLMConfig())
 	if err != nil {
 		return fmt.Errorf("model: %w", err)
 	}
@@ -67,7 +67,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string) error {
 		return fmt.Errorf("date tools: %w", err)
 	}
 
-	team, err := subagents.Start(ctx, toolBox, cfg, waiting)
+	team, err := subagents.Start(ctx, toolBox, cfg, llmClient, waiting)
 	if err != nil {
 		return fmt.Errorf("subagents: %w", err)
 	}
@@ -75,7 +75,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string) error {
 	defer team.Close()
 
 	// Initialize the agent
-	ag, err := agent.New(agent.Config{}, llmClient)
+	ag, err := agent.New(ctx, agent.Config{Model: cfg.LLM.Model, Effort: llm.Effort(cfg.LLM.Effort)}, llmClient)
 	if err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
@@ -83,7 +83,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string) error {
 	defer ag.Close()
 
 	// Initialize the chat
-	chatAgent := chat.New("WARREN", ag, llmClient, append(buildCommands(mng, skills, ag, llmClient), team.ChatOption())...)
+	chatAgent := chat.New("WARREN", ag, append(buildCommands(mng, skills, ag, cfg.LLM.Models), team.ChatOption())...)
 
 	// Build prompt
 	systemPrompt := prompt.Build(prompt.Request{

@@ -20,12 +20,8 @@ const (
 
 var webTools = packs.WebTools
 
-func Register(ctx context.Context, manager *subagent.Manager, llmConfig llm.Config) (closeFn func(), err error) {
+func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, model string, effort llm.Effort) (closeFn func(), err error) {
 	// Initialize the model
-	llmClient, err := llm.New(ctx, llmConfig)
-	if err != nil {
-		return nil, fmt.Errorf("model: %w", err)
-	}
 
 	// Register tools
 	toolBox := tools.NewToolBox()
@@ -44,7 +40,7 @@ func Register(ctx context.Context, manager *subagent.Manager, llmConfig llm.Conf
 	}()
 
 	// Initialize the agent
-	webReaderAgent, err := agent.New(agent.Config{}, llmClient)
+	webReaderAgent, err := agent.New(ctx, agent.Config{Model: model, Effort: effort}, llmClient)
 	if err != nil {
 		return nil, fmt.Errorf("agent: %w", err)
 	}

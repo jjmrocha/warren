@@ -10,18 +10,15 @@ import (
 	"github.com/jjmrocha/ai-toolkit/llm"
 )
 
-func export(src Source, model *llm.LLM, msgs []llm.Message, exported time.Time) error {
+func export(src Source, msgs []llm.Message, exported time.Time) error {
+	info := src.ModelInfo()
 	session := file{
 		Session:  src.SessionID(),
 		Exported: exported.UTC().Truncate(time.Second),
+		Provider: string(info.Provider),
+		Model:    info.Name,
+		Effort:   string(src.Effort()),
 		Messages: toMessages(msgs),
-	}
-
-	if model != nil {
-		info := model.ModelInfo()
-		session.Provider = string(info.Provider)
-		session.Model = info.Name
-		session.Effort = string(model.Effort())
 	}
 
 	return write(&session)

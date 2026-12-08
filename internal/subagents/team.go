@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/jjmrocha/ai-chat/chat"
+	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
@@ -31,7 +32,7 @@ type Progress interface {
 	SetText(text string)
 }
 
-func Start(ctx context.Context, toolBox *tools.ToolBox, cfg *config.Config, progress Progress) (*Team, error) {
+func Start(ctx context.Context, toolBox *tools.ToolBox, cfg *config.Config, llmClient *llm.LLM, progress Progress) (*Team, error) {
 	team := &Team{}
 
 	if !cfg.Subagents.WebReader.Enabled && !cfg.Subagents.FinancialData.Enabled {
@@ -43,7 +44,7 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, cfg *config.Config, prog
 	if cfg.Subagents.WebReader.Enabled {
 		progress.SetText("Starting subagent web-reader…")
 
-		closeWebReader, err := registerWebReader(ctx, manager, cfg.SubagentLLMConfig(cfg.Subagents.WebReader))
+		closeWebReader, err := registerWebReader(ctx, manager, llmClient, cfg.Subagents.WebReader.Model, llm.Effort(cfg.Subagents.WebReader.Effort))
 		if err != nil {
 			return nil, fmt.Errorf("web-reader: %w", err)
 		}
@@ -54,7 +55,7 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, cfg *config.Config, prog
 	if cfg.Subagents.FinancialData.Enabled {
 		progress.SetText("Starting subagent financial-data…")
 
-		closeFinancialData, err := registerFinancialData(ctx, manager, cfg.SubagentLLMConfig(cfg.Subagents.FinancialData))
+		closeFinancialData, err := registerFinancialData(ctx, manager, llmClient, cfg.Subagents.FinancialData.Model, llm.Effort(cfg.Subagents.FinancialData.Effort))
 		if err != nil {
 			team.Close()
 			return nil, fmt.Errorf("financial-data: %w", err)

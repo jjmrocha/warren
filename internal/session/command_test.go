@@ -3,9 +3,6 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +29,16 @@ var exportedAt = time.Date(2026, time.October, 7, 14, 30, 15, 500_000_000, time.
 type fakeSource struct {
 	id       string
 	messages []llm.Message
-	model    *llm.LLM
+	info     llm.ModelInfo
+	effort   llm.Effort
+}
+
+func (f fakeSource) ModelInfo() *llm.ModelInfo {
+	return &f.info
+}
+
+func (f fakeSource) Effort() llm.Effort {
+	return f.effort
 }
 
 func (f fakeSource) SessionID() string {
@@ -84,21 +90,6 @@ func sessionsDir(t *testing.T) string {
 	return DirName
 }
 
-func newModel(t *testing.T, modelName string, effort llm.Effort) *llm.LLM {
-	t.Helper()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"model_info":{"general.architecture":"test","test.context_length":8192}}`)
-	}))
-	t.Cleanup(server.Close)
-
-	model, err := llm.New(t.Context(), llm.Config{Provider: llm.ProviderOllama, Model: modelName, BaseURL: server.URL, Effort: effort})
-	require.NoError(t, err)
-
-	return model
-}
-
 func conversation() []llm.Message {
 	return []llm.Message{
 		llm.SystemMessage{Content: "<role>\nYou are warren\n</role>\n"},
@@ -123,7 +114,7 @@ func runExport(t *testing.T, src fakeSource) *fakeContext {
 	t.Helper()
 
 	ctx := &fakeContext{}
-	exportCmd{src: src, model: src.model, now: func() time.Time { return exportedAt }}.Run(ctx, "")
+	exportCmd{src: src, now: func() time.Time { return exportedAt }}.Run(ctx, "")
 
 	require.Len(t, ctx.lines, 1)
 
@@ -154,7 +145,7 @@ func readSession(t *testing.T, dir, id string) (file, string) {
 func TestExportCommand(t *testing.T) {
 	t.Run("is named export", func(t *testing.T) {
 		// given
-		cmd := ExportCommand(fakeSource{}, nil)
+		cmd := ExportCommand(fakeSource{})
 		// when
 		result := []string{cmd.Name(), cmd.Help()}
 		// then
@@ -177,7 +168,8 @@ func TestExportCommand(t *testing.T) {
 		// given
 		dir := sessionsDir(t)
 		src := session(conversation())
-		src.model = newModel(t, "claude-opus-5-5", llm.EffortMax)
+		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: "claude-opus-5-5"}
+		src.effort = llm.EffortMax
 		runExport(t, src)
 		// when
 		result, _ := readSession(t, dir, src.id)
@@ -335,7 +327,7 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(fakeSource{}, nil).Run(ctx, "")
+		ExportCommand(fakeSource{}).Run(ctx, "")
 		// then
 		assert.Equal(t, []printed{{kind: infoKind, text: "No session to export."}}, ctx.lines)
 		assert.NoDirExists(t, dir)
@@ -346,7 +338,7 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation()[:1]), nil).Run(ctx, "")
+		ExportCommand(session(conversation()[:1])).Run(ctx, "")
 		// then
 		assert.Equal(t, []printed{{kind: infoKind, text: "No session to export."}}, ctx.lines)
 		assert.NoDirExists(t, dir)
@@ -359,7 +351,7 @@ func TestExportCommand(t *testing.T) {
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation()), nil).Run(ctx, "")
+		ExportCommand(session(conversation())).Run(ctx, "")
 		// then
 		require.Len(t, ctx.lines, 1)
 		assert.Equal(t, errorKind, ctx.lines[0].kind)

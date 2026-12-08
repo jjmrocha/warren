@@ -52,39 +52,44 @@ func newModel(t *testing.T, onChat func()) *llm.LLM {
 	}))
 	t.Cleanup(server.Close)
 
-	model, err := llm.New(t.Context(), llm.Config{Provider: llm.ProviderOllama, Model: "test", BaseURL: server.URL})
+	model, err := llm.New(llm.Config{Provider: llm.ProviderOllama, BaseURL: server.URL})
 	require.NoError(t, err)
 
 	return model
 }
 
-func newMainAgent(t *testing.T) (*agent.Agent, *llm.LLM) {
+func newMainAgent(t *testing.T) *agent.Agent {
 	t.Helper()
 
-	model := newModel(t, func() {})
-	mainAgent, err := agent.New(agent.Config{}, model)
+	mainAgent, err := agent.New(t.Context(), agent.Config{Model: "test"}, newModel(t, func() {}))
 	require.NoError(t, err)
 
-	return mainAgent, model
+	return mainAgent
+}
+
+type registration struct {
+	client *llm.LLM
+	model  string
+	effort llm.Effort
 }
 
 type fakeSubagent struct {
-	configs []llm.Config
-	closed  int
-	onChat  func()
+	registrations []registration
+	closed        int
+	onChat        func()
 }
 
-func (f *fakeSubagent) register(t *testing.T, name, description string, err error) func(context.Context, *subagent.Manager, llm.Config) (func(), error) {
+func (f *fakeSubagent) register(t *testing.T, name, description string, err error) func(context.Context, *subagent.Manager, *llm.LLM, string, llm.Effort) (func(), error) {
 	t.Helper()
 
-	return func(_ context.Context, manager *subagent.Manager, llmConfig llm.Config) (func(), error) {
-		f.configs = append(f.configs, llmConfig)
+	return func(_ context.Context, manager *subagent.Manager, client *llm.LLM, model string, effort llm.Effort) (func(), error) {
+		f.registrations = append(f.registrations, registration{client: client, model: model, effort: effort})
 
 		if err != nil {
 			return nil, err
 		}
 
-		child, newErr := agent.New(agent.Config{}, newModel(t, func() { f.onChat() }))
+		child, newErr := agent.New(t.Context(), agent.Config{Model: "test"}, newModel(t, func() { f.onChat() }))
 		require.NoError(t, newErr)
 
 		fakeConfig := subagent.Config{Name: name, Description: description, Agent: child}
@@ -132,13 +137,13 @@ func TestStart(t *testing.T) {
 		toolBox := tools.NewToolBox()
 		line := &fakeProgress{}
 		// when
-		team, err := Start(context.Background(), toolBox, newConfig(false, false), line)
+		team, err := Start(context.Background(), toolBox, newConfig(false, false), nil, line)
 		// then
 		require.NoError(t, err)
 		require.NotNil(t, team)
 		_, found := toolBox.Tool("subagent")
 		assert.False(t, found)
-		assert.Empty(t, fake.configs)
+		assert.Empty(t, fake.registrations)
 		assert.Empty(t, line.texts)
 	})
 
@@ -148,7 +153,7 @@ func TestStart(t *testing.T) {
 		line := &fakeProgress{}
 		expected := []string{"Starting subagent web-reader…"}
 		// when
-		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(true, false), line)
+		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(true, false), nil, line)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
@@ -160,7 +165,7 @@ func TestStart(t *testing.T) {
 		installFakeWebReader(t, nil)
 		toolBox := tools.NewToolBox()
 		// when
-		team, err := Start(context.Background(), toolBox, newConfig(true, false), &fakeProgress{})
+		team, err := Start(context.Background(), toolBox, newConfig(true, false), nil, &fakeProgress{})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
@@ -170,17 +175,19 @@ func TestStart(t *testing.T) {
 		assert.Contains(t, result.Description, "- web-reader: Reads the web")
 	})
 
-	t.Run("gives the web-reader the main settings with its own model and effort", func(t *testing.T) {
+	t.Run("gives the web-reader the shared client with its own model and effort", func(t *testing.T) {
 		// given
 		fake := installFakeWebReader(t, nil)
 		cfg := newConfig(true, false)
-		expected := cfg.SubagentLLMConfig(cfg.Subagents.WebReader)
+		client := newModel(t, func() {})
+		expected := []registration{{client: client, model: cfg.Subagents.WebReader.Model, effort: llm.Effort(cfg.Subagents.WebReader.Effort)}}
 		// when
-		team, err := Start(context.Background(), tools.NewToolBox(), cfg, &fakeProgress{})
+		team, err := Start(context.Background(), tools.NewToolBox(), cfg, client, &fakeProgress{})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
-		assert.Equal(t, []llm.Config{expected}, fake.configs)
+		assert.Equal(t, expected, fake.registrations)
+		assert.Same(t, client, fake.registrations[0].client)
 	})
 
 	t.Run("names the web-reader when it cannot be built", func(t *testing.T) {
@@ -189,7 +196,7 @@ func TestStart(t *testing.T) {
 		installFakeWebReader(t, failure)
 		toolBox := tools.NewToolBox()
 		// when
-		_, err := Start(context.Background(), toolBox, newConfig(true, false), &fakeProgress{})
+		_, err := Start(context.Background(), toolBox, newConfig(true, false), nil, &fakeProgress{})
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "web-reader: ")
@@ -202,7 +209,7 @@ func TestStart(t *testing.T) {
 		installFakeFinancialData(t, nil)
 		toolBox := tools.NewToolBox()
 		// when
-		team, err := Start(context.Background(), toolBox, newConfig(false, true), &fakeProgress{})
+		team, err := Start(context.Background(), toolBox, newConfig(false, true), nil, &fakeProgress{})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
@@ -211,7 +218,7 @@ func TestStart(t *testing.T) {
 		require.True(t, found)
 		assert.Contains(t, result.Description, "- financial-data: Reads Yahoo")
 		assert.NotContains(t, result.Description, "- web-reader:")
-		assert.Empty(t, webReader.configs)
+		assert.Empty(t, webReader.registrations)
 	})
 
 	t.Run("lists both subagents when both are enabled", func(t *testing.T) {
@@ -220,7 +227,7 @@ func TestStart(t *testing.T) {
 		installFakeFinancialData(t, nil)
 		toolBox := tools.NewToolBox()
 		// when
-		team, err := Start(context.Background(), toolBox, newConfig(true, true), &fakeProgress{})
+		team, err := Start(context.Background(), toolBox, newConfig(true, true), nil, &fakeProgress{})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
@@ -238,25 +245,27 @@ func TestStart(t *testing.T) {
 		line := &fakeProgress{}
 		expected := []string{"Starting subagent web-reader…", "Starting subagent financial-data…"}
 		// when
-		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(true, true), line)
+		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(true, true), nil, line)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 		assert.Equal(t, expected, line.texts)
 	})
 
-	t.Run("gives the financial-data agent the main settings with its own model and effort", func(t *testing.T) {
+	t.Run("gives the financial-data agent the shared client with its own model and effort", func(t *testing.T) {
 		// given
 		installFakeWebReader(t, nil)
 		fake := installFakeFinancialData(t, nil)
 		cfg := newConfig(true, true)
-		expected := cfg.SubagentLLMConfig(cfg.Subagents.FinancialData)
+		client := newModel(t, func() {})
+		expected := []registration{{client: client, model: cfg.Subagents.FinancialData.Model, effort: llm.Effort(cfg.Subagents.FinancialData.Effort)}}
 		// when
-		team, err := Start(context.Background(), tools.NewToolBox(), cfg, &fakeProgress{})
+		team, err := Start(context.Background(), tools.NewToolBox(), cfg, client, &fakeProgress{})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
-		assert.Equal(t, []llm.Config{expected}, fake.configs)
+		assert.Equal(t, expected, fake.registrations)
+		assert.Same(t, client, fake.registrations[0].client)
 	})
 
 	t.Run("closes the web-reader and names the financial-data agent when it cannot be built", func(t *testing.T) {
@@ -266,7 +275,7 @@ func TestStart(t *testing.T) {
 		installFakeFinancialData(t, failure)
 		toolBox := tools.NewToolBox()
 		// when
-		_, err := Start(context.Background(), toolBox, newConfig(true, true), &fakeProgress{})
+		_, err := Start(context.Background(), toolBox, newConfig(true, true), nil, &fakeProgress{})
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "financial-data: ")
@@ -282,12 +291,12 @@ func TestTeamChatOption(t *testing.T) {
 		fake := installFakeWebReader(t, nil)
 		toolBox := tools.NewToolBox()
 
-		team, err := Start(context.Background(), toolBox, newConfig(true, false), &fakeProgress{})
+		team, err := Start(context.Background(), toolBox, newConfig(true, false), nil, &fakeProgress{})
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
-		mainAgent, model := newMainAgent(t)
-		chatCore := chat.New("WARREN", mainAgent, model, team.ChatOption())
+		mainAgent := newMainAgent(t)
+		chatCore := chat.New("WARREN", mainAgent, team.ChatOption())
 
 		var seen []string
 
@@ -306,11 +315,11 @@ func TestTeamChatOption(t *testing.T) {
 		// given
 		installFakeWebReader(t, nil)
 
-		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(false, false), &fakeProgress{})
+		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(false, false), nil, &fakeProgress{})
 		require.NoError(t, err)
 		// when
-		mainAgent, model := newMainAgent(t)
-		chatCore := chat.New("WARREN", mainAgent, model, team.ChatOption())
+		mainAgent := newMainAgent(t)
+		chatCore := chat.New("WARREN", mainAgent, team.ChatOption())
 		// then
 		assert.Empty(t, chatCore.Progress().Subagent)
 	})
@@ -322,7 +331,7 @@ func TestTeamClose(t *testing.T) {
 		fake := installFakeWebReader(t, nil)
 		toolBox := tools.NewToolBox()
 
-		team, err := Start(context.Background(), toolBox, newConfig(true, false), &fakeProgress{})
+		team, err := Start(context.Background(), toolBox, newConfig(true, false), nil, &fakeProgress{})
 		require.NoError(t, err)
 		// when
 		team.Close()
@@ -336,7 +345,7 @@ func TestTeamClose(t *testing.T) {
 		// given
 		fake := installFakeWebReader(t, nil)
 
-		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(true, false), &fakeProgress{})
+		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(true, false), nil, &fakeProgress{})
 		require.NoError(t, err)
 
 		team.Close()
