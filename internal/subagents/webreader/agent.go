@@ -52,7 +52,7 @@ func Register(ctx context.Context, manager *subagent.Manager, llmConfig llm.Conf
 	// Build prompt
 	var toolInstructions []mcp.Instruction
 
-	if instruction := webPack.Instructions(ctx); instruction != nil {
+	if instruction := webPack.Instructions(); instruction != nil {
 		toolInstructions = append(toolInstructions, *instruction)
 	}
 
@@ -61,9 +61,11 @@ func Register(ctx context.Context, manager *subagent.Manager, llmConfig llm.Conf
 		Name:        name,
 		Description: description,
 		Prompt:      prompt.Build(prompt.Request{ToolInstructions: toolInstructions}),
+		Agent:       webReaderAgent,
+		ToolBox:     toolBox,
 	}
 
-	if err = manager.Register(webReaderConfig, webReaderAgent, toolBox, nil); err != nil {
+	if err = manager.Register(webReaderConfig); err != nil {
 		return nil, err
 	}
 

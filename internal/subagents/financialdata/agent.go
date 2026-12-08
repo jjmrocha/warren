@@ -52,7 +52,7 @@ func Register(ctx context.Context, manager *subagent.Manager, llmConfig llm.Conf
 	// Build prompt
 	var toolInstructions []mcp.Instruction
 
-	if instruction := financePack.Instructions(ctx); instruction != nil {
+	if instruction := financePack.Instructions(); instruction != nil {
 		toolInstructions = append(toolInstructions, *instruction)
 	}
 
@@ -61,9 +61,11 @@ func Register(ctx context.Context, manager *subagent.Manager, llmConfig llm.Conf
 		Name:        name,
 		Description: description,
 		Prompt:      prompt.Build(prompt.Request{ToolInstructions: toolInstructions}),
+		Agent:       financialDataAgent,
+		ToolBox:     toolBox,
 	}
 
-	if err = manager.Register(financialDataConfig, financialDataAgent, toolBox, nil); err != nil {
+	if err = manager.Register(financialDataConfig); err != nil {
 		return nil, err
 	}
 

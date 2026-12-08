@@ -83,11 +83,11 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string) error {
 	defer ag.Close()
 
 	// Initialize the chat
-	chatAgent := chat.New("WARREN", ag, append(buildCommands(mng, skills, ag), team.ChatOption())...)
+	chatAgent := chat.New("WARREN", ag, llmClient, append(buildCommands(mng, skills, ag, llmClient), team.ChatOption())...)
 
 	// Build prompt
 	systemPrompt := prompt.Build(prompt.Request{
-		ToolInstructions:  toolInstructions(ctx, toolPacks, mng),
+		ToolInstructions:  toolInstructions(toolPacks, mng),
 		WithWebReader:     cfg.Subagents.WebReader.Enabled,
 		WithFinancialData: cfg.Subagents.FinancialData.Enabled,
 	})

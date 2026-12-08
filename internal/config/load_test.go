@@ -156,6 +156,11 @@ func TestLoad(t *testing.T) {
 				expected: ErrInvalidMCPName,
 			},
 			{
+				name:     "mcp without a command",
+				content:  configWith(`"mcps": {"yfinance-mcp": {"args": ["yfmcp@latest"]}}`),
+				expected: ErrMissingMCPCommand,
+			},
+			{
 				name:     "web-reader effort",
 				content:  configWith(`"subagents": {"web-reader": {"model": "m", "effort": "extreme", "enabled": true}, "financial-data": {"model": "m", "effort": "medium"}}`),
 				expected: ErrInvalidEffort,

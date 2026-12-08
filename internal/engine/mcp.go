@@ -18,7 +18,7 @@ type progress interface {
 func newMCPManager(tb *tools.ToolBox, cfg *config.Config) *mcp.Manager {
 	mng := mcp.NewManager(tb)
 
-	fn.ForEach(cfg.MCPClients(), mng.Register)
+	fn.ForEach(cfg.MCPClients(), func(clientConfig mcp.ClientConfig) { _ = mng.Register(clientConfig) })
 
 	return mng
 }

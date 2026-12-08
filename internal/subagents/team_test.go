@@ -58,13 +58,14 @@ func newModel(t *testing.T, onChat func()) *llm.LLM {
 	return model
 }
 
-func newMainAgent(t *testing.T) *agent.Agent {
+func newMainAgent(t *testing.T) (*agent.Agent, *llm.LLM) {
 	t.Helper()
 
-	mainAgent, err := agent.New(agent.Config{}, newModel(t, func() {}))
+	model := newModel(t, func() {})
+	mainAgent, err := agent.New(agent.Config{}, model)
 	require.NoError(t, err)
 
-	return mainAgent
+	return mainAgent, model
 }
 
 type fakeSubagent struct {
@@ -86,8 +87,8 @@ func (f *fakeSubagent) register(t *testing.T, name, description string, err erro
 		child, newErr := agent.New(agent.Config{}, newModel(t, func() { f.onChat() }))
 		require.NoError(t, newErr)
 
-		fakeConfig := subagent.Config{Name: name, Description: description}
-		require.NoError(t, manager.Register(fakeConfig, child, nil, nil))
+		fakeConfig := subagent.Config{Name: name, Description: description, Agent: child}
+		require.NoError(t, manager.Register(fakeConfig))
 
 		return func() { f.closed++ }, nil
 	}
@@ -285,7 +286,8 @@ func TestTeamChatOption(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
-		chatCore := chat.New("WARREN", newMainAgent(t), team.ChatOption())
+		mainAgent, model := newMainAgent(t)
+		chatCore := chat.New("WARREN", mainAgent, model, team.ChatOption())
 
 		var seen []string
 
@@ -307,7 +309,8 @@ func TestTeamChatOption(t *testing.T) {
 		team, err := Start(context.Background(), tools.NewToolBox(), newConfig(false, false), &fakeProgress{})
 		require.NoError(t, err)
 		// when
-		chatCore := chat.New("WARREN", newMainAgent(t), team.ChatOption())
+		mainAgent, model := newMainAgent(t)
+		chatCore := chat.New("WARREN", mainAgent, model, team.ChatOption())
 		// then
 		assert.Empty(t, chatCore.Progress().Subagent)
 	})

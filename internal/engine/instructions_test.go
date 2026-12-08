@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"testing"
 
 	"github.com/jjmrocha/ai-toolkit/mcp"
@@ -17,7 +16,7 @@ type silentPack struct{}
 
 func (silentPack) Close() error { return nil }
 
-func (silentPack) Instructions(context.Context) *mcp.Instruction { return nil }
+func (silentPack) Instructions() *mcp.Instruction { return nil }
 
 func emptyManager(t *testing.T) *mcp.Manager {
 	t.Helper()
@@ -35,14 +34,13 @@ func instructionNames(instructions []mcp.Instruction) []string {
 func TestToolInstructions(t *testing.T) {
 	t.Run("collects the instruction of a pack that has one", func(t *testing.T) {
 		// given
-		ctx := context.Background()
 		datePack, err := packs.DateTools(tools.NewToolBox())
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = datePack.Close() })
-		expected := datePack.Instructions(ctx)
+		expected := datePack.Instructions()
 		require.NotNil(t, expected)
 		// when
-		result := toolInstructions(ctx, []packs.ToolPack{datePack}, emptyManager(t))
+		result := toolInstructions([]packs.ToolPack{datePack}, emptyManager(t))
 		// then
 		require.Len(t, result, 1)
 		assert.Equal(t, *expected, result[0])
@@ -50,30 +48,29 @@ func TestToolInstructions(t *testing.T) {
 
 	t.Run("skips a pack that has no instruction", func(t *testing.T) {
 		// given
-		ctx := context.Background()
+		toolPacks := []packs.ToolPack{silentPack{}}
 		// when
-		result := toolInstructions(ctx, []packs.ToolPack{silentPack{}}, emptyManager(t))
+		result := toolInstructions(toolPacks, emptyManager(t))
 		// then
 		assert.Empty(t, result)
 	})
 
 	t.Run("collects only the packs that have an instruction", func(t *testing.T) {
 		// given
-		ctx := context.Background()
 		datePack, err := packs.DateTools(tools.NewToolBox())
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = datePack.Close() })
 		// when
-		result := toolInstructions(ctx, []packs.ToolPack{silentPack{}, datePack, silentPack{}}, emptyManager(t))
+		result := toolInstructions([]packs.ToolPack{silentPack{}, datePack, silentPack{}}, emptyManager(t))
 		// then
 		assert.Equal(t, []string{"date"}, instructionNames(result))
 	})
 
 	t.Run("returns nothing when there are no packs and no servers", func(t *testing.T) {
 		// given
-		ctx := context.Background()
+		mng := emptyManager(t)
 		// when
-		result := toolInstructions(ctx, nil, emptyManager(t))
+		result := toolInstructions(nil, mng)
 		// then
 		assert.Empty(t, result)
 	})

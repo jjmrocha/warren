@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -21,7 +20,7 @@ func (p recordingPack) Close() error {
 	return nil
 }
 
-func (recordingPack) Instructions(context.Context) *mcp.Instruction { return nil }
+func (recordingPack) Instructions() *mcp.Instruction { return nil }
 
 func TestPackSet(t *testing.T) {
 	t.Run("keeps each pack that opened", func(t *testing.T) {

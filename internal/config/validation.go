@@ -40,6 +40,10 @@ func validate(cfg *Config) error {
 		if !validName(name) {
 			problems = append(problems, fmt.Errorf("%w: %s", ErrInvalidMCPName, name))
 		}
+
+		if cfg.MCPs[name].Command == "" {
+			problems = append(problems, fmt.Errorf("%w: %s", ErrMissingMCPCommand, name))
+		}
 	}
 
 	for _, name := range cfg.MCPsOn {

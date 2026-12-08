@@ -320,7 +320,7 @@ default. Delete it and the next run asks the two questions again.
 | `llm.models` | The models `/model` can switch between |
 | `llm.effort` | `off`, `low`, `medium` or `max`: how much the model reasons before answering |
 | `skills` | Extra skills by name, loaded from `~/.claude/skills` |
-| `mcps` | Data servers warren can start: `command`, `args`, `env` (variables passed through from your shell), `timeout` in seconds (`0` or absent means no limit). Names use letters, digits, `_` and `-` |
+| `mcps` | Data servers warren can start: `command` (required), `args`, `env` (variables passed through from your shell), and `timeout`. `timeout` is how many seconds one tool call can run without reporting progress. `0` or absent means 60 seconds. Names use letters, digits, `_` and `-` |
 | `mcps-on` | The servers started at launch. Empty by default: the rest wait for `/mcp on <name>` |
 | `subagents.web-reader.model` | The model the web-reader runs on. It uses `llm`'s provider, endpoint and key. Required |
 | `subagents.web-reader.effort` | `off`, `low`, `medium` or `max`, as for `llm.effort`. Required |
@@ -368,6 +368,7 @@ research it belongs to.
 | `provider is not openrouter, ollama or anthropic` | Unknown `llm.provider` | Use one of the three |
 | `mcps-on names a server that is not registered` | A name in `mcps-on` has no entry in `mcps` | Add the server, or remove the name |
 | `mcp name is not a bare name` | An `mcps` name uses something other than letters, digits, `_` and `-` | Rename the server |
+| `mcp command is not set` | An `mcps` entry has no `command` | Add the command that starts the server, or remove the entry |
 | `json: unknown field …` | A misspelled key in `warren.json` | Fix the spelling |
 | `resume: session not found` | No `sessions/<id>.json` in this folder | Start warren in the folder the session was exported from |
 | `resume: invalid session id` | The id is not one `/export` printed | Copy the id exactly as `/export` showed it |

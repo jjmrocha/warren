@@ -43,10 +43,6 @@ func (f fakeSource) Messages() []llm.Message {
 	return f.messages
 }
 
-func (f fakeSource) LLM() *llm.LLM {
-	return f.model
-}
-
 type kind string
 
 const (
@@ -123,11 +119,11 @@ func session(msgs []llm.Message) fakeSource {
 	return fakeSource{id: token.New(), messages: msgs}
 }
 
-func runExport(t *testing.T, src Source) *fakeContext {
+func runExport(t *testing.T, src fakeSource) *fakeContext {
 	t.Helper()
 
 	ctx := &fakeContext{}
-	exportCmd{src: src, now: func() time.Time { return exportedAt }}.Run(ctx, "")
+	exportCmd{src: src, model: src.model, now: func() time.Time { return exportedAt }}.Run(ctx, "")
 
 	require.Len(t, ctx.lines, 1)
 
@@ -158,7 +154,7 @@ func readSession(t *testing.T, dir, id string) (file, string) {
 func TestExportCommand(t *testing.T) {
 	t.Run("is named export", func(t *testing.T) {
 		// given
-		cmd := ExportCommand(fakeSource{})
+		cmd := ExportCommand(fakeSource{}, nil)
 		// when
 		result := []string{cmd.Name(), cmd.Help()}
 		// then
@@ -339,7 +335,7 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(fakeSource{}).Run(ctx, "")
+		ExportCommand(fakeSource{}, nil).Run(ctx, "")
 		// then
 		assert.Equal(t, []printed{{kind: infoKind, text: "No session to export."}}, ctx.lines)
 		assert.NoDirExists(t, dir)
@@ -350,7 +346,7 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation()[:1])).Run(ctx, "")
+		ExportCommand(session(conversation()[:1]), nil).Run(ctx, "")
 		// then
 		assert.Equal(t, []printed{{kind: infoKind, text: "No session to export."}}, ctx.lines)
 		assert.NoDirExists(t, dir)
@@ -363,7 +359,7 @@ func TestExportCommand(t *testing.T) {
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation())).Run(ctx, "")
+		ExportCommand(session(conversation()), nil).Run(ctx, "")
 		// then
 		require.Len(t, ctx.lines, 1)
 		assert.Equal(t, errorKind, ctx.lines[0].kind)
