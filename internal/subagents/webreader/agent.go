@@ -21,8 +21,6 @@ const (
 var webTools = packs.WebTools
 
 func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, model string, effort llm.Effort) (closeFn func(), err error) {
-	// Initialize the model
-
 	// Register tools
 	toolBox := tools.NewToolBox()
 
