@@ -20,6 +20,7 @@ import (
 const (
 	webFetch   = "web_fetch"
 	toolCallID = "toolu_01"
+	testModel  = "claude-opus-5-5"
 )
 
 var _ Source = (*agent.Agent)(nil)
@@ -102,7 +103,7 @@ func conversation() []llm.Message {
 			StopReason: "tool_use",
 		},
 		llm.ToolMessage{ToolCallID: toolCallID, ToolName: webFetch, Content: `{"status":200}`},
-		llm.AssistantMessage{Content: "Done.", StopReason: "end_turn"},
+		llm.AssistantMessage{Content: "Done.", StopReason: "end_turn", Model: testModel, Effort: llm.EffortMax},
 	}
 }
 
@@ -168,7 +169,7 @@ func TestExportCommand(t *testing.T) {
 		// given
 		dir := sessionsDir(t)
 		src := session(conversation())
-		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: "claude-opus-5-5"}
+		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: testModel}
 		src.effort = llm.EffortMax
 		runExport(t, src)
 		// when
@@ -178,7 +179,7 @@ func TestExportCommand(t *testing.T) {
 			Session:  src.id,
 			Exported: time.Date(2026, time.October, 7, 13, 30, 15, 0, time.UTC),
 			Provider: "ollama",
-			Model:    "claude-opus-5-5",
+			Model:    testModel,
 			Effort:   "max",
 			Messages: []message{
 				{Role: "system", Content: "<role>\nYou are warren\n</role>\n"},
@@ -192,7 +193,7 @@ func TestExportCommand(t *testing.T) {
 					StopReason: "tool_use",
 				},
 				{Role: "tool", ToolCallID: toolCallID, ToolName: webFetch, Content: `{"status":200}`},
-				{Role: "assistant", Content: "Done.", StopReason: "end_turn"},
+				{Role: "assistant", Content: "Done.", StopReason: "end_turn", Model: testModel, Effort: "max"},
 			},
 		}
 		assert.Equal(t, expected, result)
@@ -240,7 +241,7 @@ func TestExportCommand(t *testing.T) {
 	t.Run("omits the model when it is unknown", func(t *testing.T) {
 		// given
 		dir := sessionsDir(t)
-		src := session(conversation())
+		src := session([]llm.Message{llm.UserMessage{Content: "hi"}, llm.AssistantMessage{Content: "hello"}})
 		runExport(t, src)
 		// when
 		_, result := readSession(t, dir, src.id)
