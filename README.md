@@ -3,7 +3,7 @@
 **The AI Financial Analyst**
 
 [![CI](https://github.com/jjmrocha/warren/actions/workflows/ci.yml/badge.svg)](https://github.com/jjmrocha/warren/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/badge/go-1.27%2B-00ADD8)](https://go.dev/dl/)
+[![Go](https://img.shields.io/badge/go-1.27.5%2B-00ADD8)](https://go.dev/dl/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 warren is a financial analyst that runs in your terminal. Name a company and it reads the
@@ -16,8 +16,6 @@ It never tells you to buy or sell. You get the evidence and the arithmetic; the 
 yours.
 
 Named after [Warren Buffett](https://en.wikipedia.org/wiki/Warren_Buffett).
-
----
 
 ## What you can ask it
 
@@ -42,17 +40,15 @@ warren works out which of four kinds of request you made and answers in the matc
 You can also start either job directly with `/company-research <company>` or
 `/buffett-valuation <company>`.
 
----
-
 ## Research: the whole picture, sourced
 
 Ask warren to research a company and it produces one complete report, whether or not you
-already know the company. That is deliberate. Every report covers the same ground, so for a
-company you know well, the sections that surprise you are the ones you were missing.
+already know the company. Every report covers the same ground on purpose, so for a company
+you know well, the sections that surprise you are the ones you were missing.
 
 **What it reads, every time:**
 
-- the latest annual report, **footnotes included** (10-K, 20-F, or the local equivalent)
+- the latest annual report, footnotes included (10-K, 20-F, or the local equivalent)
 - the latest interim report
 - the last two results calls, prepared remarks and Q&A
 - ownership disclosures
@@ -70,18 +66,16 @@ services, customers and their concentration, geography, history, ownership, rece
 developments, how revenue is actually earned, evidence bearing on durability, strategy versus
 where the capital actually went, risks, and what employees and customers say.
 
-**It ends with *What I could not establish*.** A line warren could not source never appears
-in the body. There are no blanks and no estimates. The line moves to this closing list, along
-with any source it could not reach. A long list is itself a finding: that company discloses
+The report ends with *What I could not establish*. A line warren could not source never
+appears in the body, as a blank or as an estimate. It moves to this closing list, along with
+every source warren could not reach. A long list is itself a finding: that company discloses
 little.
-
----
 
 ## Valuation: four numbers you can check
 
 Ask what a business is worth and warren returns exactly this:
 
-| | |
+| Part | What it holds |
 |---|---|
 | **Header** | Enterprise value (market cap + debt − cash), its as-of date, and where the price came from |
 | **1. Intrinsic value** | One number for the whole company, from ten years of discounted owner earnings plus a terminal value. Shows the bridge from reported net income, how maintenance capex was derived, the growth rates and their source, the discount rate, and the terminal multiple |
@@ -102,34 +96,28 @@ by side and stops.
 - The terminal value is an exit multiple set by moat tier, from 15× down to 9×.
 
 The arithmetic runs in a script that ships with the skill, not in the model's head, so these
-rules cannot be argued away by a persuasive growth story. Every business gets a number. Where
-an input is weak, warren says so on the line where it is used, rather than refusing or
-giving you a range.
-
----
+rules cannot be argued away by a persuasive growth story. Every business gets a number: where
+an input is weak, warren says so on the line that uses it, rather than refusing or giving you
+a range.
 
 ## How warren works
 
-- **Filings over headlines.** It finds the company's filing home first (EDGAR for a US
-  filer; otherwise the investor relations site, the national regulator or the company
-  registry). It prefers the filing to the press release, and the press release to the news.
-- **Nothing from memory.** Every figure comes with its document and period, such as "FY2025
-  20-F, Legal Proceedings". It cites no page numbers, because those are the easiest to get
-  wrong.
-- **Dated, not "current".** It reads today's date from the clock, dates every figure by the
-  period its source covers, and tells you how recent its newest document is.
-- **Missing means missing.** A figure it could not find is named as missing. It is never
-  estimated or borrowed from a similar company.
-- **Ambiguity is a question.** A name or ticker that fits more than one company gets a
-  question back, not a guess.
-- **It tells you its sources.** Every answer says which sources it reached and which it
-  could not.
+- It finds the company's filing home first: EDGAR for a US filer, otherwise the investor
+  relations site, the national regulator or the company registry. It prefers the filing to
+  the press release, and the press release to the news.
+- No figure comes from the model's memory. Each one carries its document and period, such
+  as "FY2025 20-F, Legal Proceedings", but no page number, because page numbers are the
+  easiest part to get wrong.
+- It reads today's date from the clock, dates every figure by the period its source covers,
+  and tells you how recent its newest document is.
+- A figure it could not find is named as missing. It is never estimated or borrowed from a
+  similar company.
+- A name or ticker that fits more than one company gets a question back instead of a guess.
+- Every answer says which sources it reached and which it could not.
 
 Answers arrive in the chat. warren writes a file only when you ask for one, or when a skill
 needs a working file for its script. Files are Markdown, named for the company and their
 contents, and saved in the folder you started warren in.
-
----
 
 ## Getting started
 
@@ -140,7 +128,7 @@ contents, and saved in the folder you started warren in.
 | An API key for [OpenRouter](https://openrouter.ai) or [Anthropic](https://console.anthropic.com), or a local [Ollama](https://ollama.com) | The model warren thinks with |
 | `npx`, from [Node.js](https://nodejs.org), on your `PATH` | Starts [donsetch](https://github.com/dondai44423/donsetch), the web-reader's search, page reading and crawling. No key or account needed. **warren will not start without it** while the web-reader is on |
 | [`uv`](https://github.com/astral-sh/uv) on your `PATH` | Runs the valuation script, and the financial-data agent's Yahoo Finance server. **warren will not start without it** while the financial-data agent is on |
-| [Go 1.27+](https://go.dev/dl/) | To build warren |
+| [Go 1.27.5 or newer](https://go.dev/dl/) | To build warren |
 
 ### 2. Install the two skills
 
@@ -206,12 +194,10 @@ Model: z-ai/glm-5.3-flash
 It saves your answers to `warren.json` in that folder and opens the chat. Any other folder
 asks the same two questions once and keeps its own answers.
 
----
-
 ## Using warren
 
-**One folder per piece of work.** Use a folder per company, per portfolio or per question.
-Each folder keeps its own configuration, its own write-ups and its own saved sessions.
+Give each piece of work its own folder: one per company, per portfolio or per question.
+Each folder keeps its own configuration, its own write-ups and its own saved sessions, and
 warren's file tools can only reach the folder you started it in.
 
 ### Commands
@@ -221,7 +207,7 @@ warren's file tools can only reach the folder you started it in.
 | `/company-research [request]` | Research a company before forming a view |
 | `/buffett-valuation [request]` | Value a business as a whole |
 | `/model [name]` | Show the current model, or switch to another listed in `warren.json` |
-| `/effort [level]` | Show or change how much the model reasons before answering |
+| `/effort [level]` | List the reasoning levels the current model accepts, or switch to one |
 | `/mcp [on\|off] [name]` | Show the data servers, or start and stop one |
 | `/skills` | List the skills warren loaded |
 | `/export` | Save the conversation so you can resume it later |
@@ -285,8 +271,6 @@ List more skills from `~/.claude/skills` under `skills` in `warren.json`, for ex
 `"skills": ["removing-ai-tells"]`. warren uses one whenever its description fits your request
 better than research or valuation. `/skills` shows what is loaded.
 
----
-
 ## Configure
 
 Each folder's `warren.json` is the whole configuration. There is no merging and no hidden
@@ -318,7 +302,7 @@ default. Delete it and the next run asks the two questions again.
 | `llm.api-key-env` | The **name** of the variable holding your key, never the key itself. Required except with Ollama |
 | `llm.model` | The model warren starts with |
 | `llm.models` | The models `/model` can switch between |
-| `llm.effort` | `off`, `low`, `medium` or `max`: how much the model reasons before answering |
+| `llm.effort` | `off`, `low`, `medium` or `max`: how much the model reasons before answering. Not every model accepts every level; `/effort` lists the ones yours does |
 | `skills` | Extra skills by name, loaded from `~/.claude/skills` |
 | `mcps` | Data servers warren can start: `command` (required), `args`, `env` (variables passed through from your shell), and `timeout`. `timeout` is how many seconds one tool call can run without reporting progress. `0` or absent means 60 seconds. Names use letters, digits, `_` and `-` |
 | `mcps-on` | The servers started at launch. Empty by default: the rest wait for `/mcp on <name>` |
@@ -353,8 +337,6 @@ changing what warren runs gets nowhere.
 Your key is never written to `warren.json`, so the file is safe to keep alongside the
 research it belongs to.
 
----
-
 ## Troubleshooting
 
 | Message | Cause | Fix |
@@ -366,6 +348,9 @@ research it belongs to.
 | `api key variable is not set` | `api-key-env` names a variable with no value | `export` it, or point `api-key-env` at the one you use |
 | `no answer to read` | Setup ran with nothing to read, for example through a pipe, a redirect, or Ctrl-D at a question | Run warren in a terminal and answer the questions. Nothing was written; the next run asks again |
 | `provider is not openrouter, ollama or anthropic` | Unknown `llm.provider` | Use one of the three |
+| `effort is not off, low, medium or max` | Unknown `effort` in `llm` or in a `subagents` entry | Use one of the four |
+| `model is not set` | `llm.model` is empty | Name the model warren starts with |
+| `skill name is not a bare name` | A name in `skills` uses something other than letters, digits, `_` and `-` | Use the skill's folder name in `~/.claude/skills` |
 | `mcps-on names a server that is not registered` | A name in `mcps-on` has no entry in `mcps` | Add the server, or remove the name |
 | `mcp name is not a bare name` | An `mcps` name uses something other than letters, digits, `_` and `-` | Rename the server |
 | `mcp command is not set` | An `mcps` entry has no `command` | Add the command that starts the server, or remove the entry |
@@ -376,8 +361,6 @@ research it belongs to.
 
 A server in `mcps-on` that fails to start does *not* stop warren. The error is printed
 before the chat opens, `/mcp` shows the server as `off`, and `/mcp on <name>` tries again.
-
----
 
 ## Development
 

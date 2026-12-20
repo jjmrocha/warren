@@ -50,35 +50,21 @@ func (f fakeSource) Messages() []llm.Message {
 	return f.messages
 }
 
-type kind string
-
-const (
-	infoKind  kind = "info"
-	errorKind kind = "error"
-)
-
-type printed struct {
-	kind kind
-	text string
-}
-
 type fakeContext struct {
-	lines []printed
+	lines []string
 }
 
 func (f *fakeContext) Info(text string) {
-	f.lines = append(f.lines, printed{kind: infoKind, text: text})
-}
-
-func (f *fakeContext) Error(text string) {
-	f.lines = append(f.lines, printed{kind: errorKind, text: text})
+	f.lines = append(f.lines, text)
 }
 
 func (f *fakeContext) Clear() error {
 	return nil
 }
 
-func (f *fakeContext) Compact() {}
+func (f *fakeContext) Compact() error {
+	return nil
+}
 
 func (f *fakeContext) Context() context.Context {
 	return context.Background()
@@ -115,11 +101,24 @@ func runExport(t *testing.T, src fakeSource) *fakeContext {
 	t.Helper()
 
 	ctx := &fakeContext{}
-	exportCmd{src: src, now: func() time.Time { return exportedAt }}.Run(ctx, "")
+	err := exportCmd{src: src, now: func() time.Time { return exportedAt }}.Run(ctx, "")
 
+	require.NoError(t, err)
 	require.Len(t, ctx.lines, 1)
 
 	return ctx
+}
+
+func failExport(t *testing.T, src fakeSource) error {
+	t.Helper()
+
+	ctx := &fakeContext{}
+	err := exportCmd{src: src, now: func() time.Time { return exportedAt }}.Run(ctx, "")
+
+	require.Error(t, err)
+	assert.Empty(t, ctx.lines)
+
+	return err
 }
 
 func fileNames(t *testing.T, dir string) []string {
@@ -160,7 +159,7 @@ func TestExportCommand(t *testing.T) {
 		// when
 		ctx := runExport(t, src)
 		// then
-		expected := []printed{{kind: infoKind, text: "Session " + src.id + " exported"}}
+		expected := []string{"Session " + src.id + " exported"}
 		assert.Equal(t, expected, ctx.lines)
 		assert.FileExists(t, filepath.Join(dir, src.id+".json"))
 	})
@@ -313,12 +312,11 @@ func TestExportCommand(t *testing.T) {
 			ToolCalls: []llm.ToolCall{{ID: toolCallID, Name: webFetch, Arguments: map[string]any{"unencodable": make(chan int)}}},
 		})
 		// when
-		ctx := runExport(t, src)
+		exportErr := failExport(t, src)
 		// then
 		result, err := os.ReadFile(filepath.Join(dir, src.id+".json"))
 		require.NoError(t, err)
-		assert.Equal(t, errorKind, ctx.lines[0].kind)
-		assert.True(t, strings.HasPrefix(ctx.lines[0].text, "export: "), ctx.lines[0].text)
+		assert.True(t, strings.HasPrefix(exportErr.Error(), "export: "), exportErr.Error())
 		assert.Equal(t, expected, result)
 		assert.Equal(t, []string{src.id + ".json"}, fileNames(t, dir))
 	})
@@ -328,9 +326,10 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(fakeSource{}).Run(ctx, "")
+		err := ExportCommand(fakeSource{}).Run(ctx, "")
 		// then
-		assert.Equal(t, []printed{{kind: infoKind, text: "No session to export."}}, ctx.lines)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"No session to export."}, ctx.lines)
 		assert.NoDirExists(t, dir)
 	})
 
@@ -339,9 +338,10 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation()[:1])).Run(ctx, "")
+		err := ExportCommand(session(conversation()[:1])).Run(ctx, "")
 		// then
-		assert.Equal(t, []printed{{kind: infoKind, text: "No session to export."}}, ctx.lines)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"No session to export."}, ctx.lines)
 		assert.NoDirExists(t, dir)
 	})
 
@@ -350,12 +350,9 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		require.NoError(t, os.MkdirAll(filepath.Dir(dir), 0o700))
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
-		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation())).Run(ctx, "")
+		result := failExport(t, session(conversation()))
 		// then
-		require.Len(t, ctx.lines, 1)
-		assert.Equal(t, errorKind, ctx.lines[0].kind)
-		assert.True(t, strings.HasPrefix(ctx.lines[0].text, "export: "), ctx.lines[0].text)
+		assert.True(t, strings.HasPrefix(result.Error(), "export: "), result.Error())
 	})
 }
