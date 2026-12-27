@@ -9,14 +9,14 @@ import (
 	"github.com/jjmrocha/warren/internal/session"
 )
 
-func buildCommands(mng *mcp.Manager, skillCollection *skills.Collection, ag *agent.Agent, models []string) []chat.Option {
+func buildCommands(mng *mcp.Manager, skillCollection *skills.Collection, ag *agent.Agent) []chat.Option {
 	options := fn.Map(coreSkills, func(skill coreSkill) chat.Option {
 		return chat.WithSkillCommand(skill.name, skill.help)
 	})
 
 	return append(options,
-		chat.WithDefaultCommands(),
-		chat.WithModelCommand(models),
+		chat.WithCompactCommand(),
+		chat.WithClearCommand(),
 		chat.WithMCP(mng),
 		chat.WithSkills(skillCollection),
 		chat.WithCommand(session.ExportCommand(ag)),

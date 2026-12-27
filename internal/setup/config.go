@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/jjmrocha/ai-toolkit/llm"
+	"github.com/jjmrocha/go-algo/sets"
 	"github.com/jjmrocha/warren/internal/config"
 )
 
@@ -24,8 +25,10 @@ var keyEnvs = map[string]string{
 }
 
 type answers struct {
-	provider string
-	models   config.Models
+	provider           string
+	models             config.Models
+	classifierProvider string
+	classifierModel    string
 }
 
 func askConfig(in *bufio.Reader, out io.Writer) (answers, error) {
@@ -33,12 +36,7 @@ func askConfig(in *bufio.Reader, out io.Writer) (answers, error) {
 		return answers{}, err
 	}
 
-	providers := slices.Sorted(config.Providers.Values())
-	choices := strings.Join(providers, ", ")
-
-	provider, err := ask(in, out, "Provider ["+choices+"]: ", func(answer string) bool {
-		return slices.Contains(providers, answer)
-	}, "is not one of: "+choices)
+	provider, err := askProvider(in, out, "Provider", config.Providers)
 	if err != nil {
 		return answers{}, err
 	}
@@ -60,7 +58,28 @@ func askConfig(in *bufio.Reader, out io.Writer) (answers, error) {
 
 	models := config.Models{Simple: simple, Standard: standard, Complex: complexModel}
 
-	return answers{provider: provider, models: models}, nil
+	classifierProvider, err := askProvider(in, out, "Classifier provider", config.ClassifierProviders)
+	if err != nil {
+		return answers{}, err
+	}
+
+	classifierModel, err := askModel(in, out, "Classifier model: ")
+	if err != nil {
+		return answers{}, err
+	}
+
+	return answers{
+		provider:           provider,
+		models:             models,
+		classifierProvider: classifierProvider,
+		classifierModel:    classifierModel,
+	}, nil
+}
+
+func askProvider(in *bufio.Reader, out io.Writer, question string, accepted sets.Set[string]) (string, error) {
+	choices := strings.Join(slices.Sorted(accepted.Values()), ", ")
+
+	return ask(in, out, question+" ["+choices+"]: ", accepted.Contains, "is not one of: "+choices)
 }
 
 func askModel(in *bufio.Reader, out io.Writer, prompt string) (string, error) {
@@ -73,7 +92,11 @@ func renderConfig(given answers) ([]byte, error) {
 			Provider:  given.provider,
 			APIKeyEnv: keyEnvs[given.provider],
 			Models:    given.models,
-			Effort:    string(llm.EffortMedium),
+		},
+		Classifier: config.Classifier{
+			Provider:  given.classifierProvider,
+			APIKeyEnv: keyEnvs[given.classifierProvider],
+			Model:     given.classifierModel,
 		},
 		Skills: []string{},
 		MCPs:   map[string]config.MCP{},
@@ -138,7 +161,7 @@ func intro(out io.Writer) error {
 
 	_, err = fmt.Fprintf(out, `warren — The AI Financial Analyst.
 
-First run in this folder: four questions, saved to
+First run in this folder: six questions, saved to
 
   %s
 

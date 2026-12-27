@@ -172,12 +172,12 @@ mkdir ~/research/acme && cd ~/research/acme
 warren
 ```
 
-The first time, warren asks four questions:
+The first time, warren asks six questions:
 
 ```
 warren — The AI Financial Analyst.
 
-First run in this folder: four questions, saved to
+First run in this folder: six questions, saved to
 
   /Users/you/research/acme/warren.json
 
@@ -191,13 +191,16 @@ Provider [anthropic, llamacpp, ollama, openrouter]: openrouter
 Simple model: deepseek/deepseek-v4-flash
 Standard model: z-ai/glm-5.3-flash
 Complex model: deepseek/deepseek-v4-pro
+Classifier provider [llamacpp, ollama, openrouter]: openrouter
+Classifier model: typesafe/jev-1.13
 ```
 
 Name three models, from the least expensive to the most capable. You can give the same model
-more than once. warren starts on the standard one, and `/model` switches to another.
+more than once. The classifier is a small decision model that
+[picks one of them for each message](#which-model-answers).
 
 It saves your answers to `warren.json` in that folder and opens the chat. Any other folder
-asks the same four questions once and keeps its own answers.
+asks the same six questions once and keeps its own answers.
 
 ## Using warren
 
@@ -211,8 +214,6 @@ warren's file tools can only reach the folder you started it in.
 |---|---|
 | `/company-research [request]` | Research a company before forming a view |
 | `/buffett-valuation [request]` | Value a business as a whole |
-| `/model [name]` | Show the current model, or switch to another listed in `warren.json` |
-| `/effort [level]` | List the reasoning levels the current model accepts, or switch to one |
 | `/mcp [on\|off] [name]` | Show the data servers, or start and stop one |
 | `/skills` | List the skills warren loaded |
 | `/export` | Save the conversation so you can resume it later |
@@ -222,6 +223,28 @@ warren's file tools can only reach the folder you started it in.
 | `/exit` | Quit |
 
 After `/clear` or `/compact`, warren loads its skill again before it continues.
+
+### Which model answers
+
+Before each message, the classifier picks a model and how much that model reasons. It answers
+fixed questions with a probability and writes no text.
+
+| Model | Used for |
+|---|---|
+| `simple` | One figure, a term explained, or a follow-up on something already found |
+| `standard` | Everyday analysis: a company research report, or a comparison of companies or periods |
+| `complex` | Work where a wrong judgement is expensive: a valuation, doubtful accounts, or sources that conflict |
+
+The line below each reply starts with the model and the effort that wrote it, for example
+`z-ai/glm-5.3-flash · medium`. The effort is `off`, `low`, `medium` or `max`. If the model does
+not accept the chosen effort, warren uses the next higher one, or the highest that it accepts.
+
+- warren uses the standard model with medium effort if the classifier fails, takes more than
+  five seconds, or the message is over 64,000 bytes.
+- warren skips a model when the conversation would fill more than 60% of its context window. It
+  never skips the model with the largest window.
+- A change of model loses the provider's prompt cache for that message, so it costs more.
+- Your message and the end of the last reply are sent to the classifier's provider.
 
 ### Saving and resuming a session
 
@@ -297,7 +320,7 @@ better than research or valuation. `/skills` shows what is loaded.
 ## Configure
 
 Each folder's `warren.json` is the whole configuration. There is no merging and no hidden
-default. Delete it and the next run asks the four questions again.
+default. Delete it and the next run asks the six questions again.
 
 ```json
 {
@@ -308,8 +331,12 @@ default. Delete it and the next run asks the four questions again.
       "simple": "deepseek/deepseek-v4-flash",
       "standard": "z-ai/glm-5.3-flash",
       "complex": "deepseek/deepseek-v4-pro"
-    },
-    "effort": "medium"
+    }
+  },
+  "classifier": {
+    "provider": "openrouter",
+    "api-key-env": "OPEN_ROUTER_KEY",
+    "model": "typesafe/jev-1.13"
   },
   "skills": ["removing-ai-tells"],
   "mcps": {},
@@ -326,16 +353,19 @@ default. Delete it and the next run asks the four questions again.
 | `llm.provider` | `openrouter`, `ollama`, `anthropic` or `llamacpp` |
 | `llm.base-url` | Overrides the provider's endpoint. Leave it out to use the standard one. For a llama.cpp server, that is `http://localhost:9931` |
 | `llm.api-key-env` | The **name** of the variable holding your key, never the key itself. Required with OpenRouter and Anthropic. With llama.cpp, set it only if your server asks for a key |
-| `llm.models` | The `simple`, `standard` and `complex` models. All three are required, but they can be the same. warren starts on `standard`, and `/model` switches between them. At startup, warren checks that the provider has them |
-| `llm.effort` | `off`, `low`, `medium` or `max`: how much the model reasons before answering. Not every model accepts every level; `/effort` lists the ones yours does |
+| `llm.models` | The `simple`, `standard` and `complex` models. All three are required, but they can be the same. The classifier picks one for each message. At startup, warren checks that the provider has them |
+| `classifier.provider` | `openrouter`, `ollama` or `llamacpp`. Ollama must be version 0.35 or newer |
+| `classifier.base-url` | Overrides the provider's endpoint, as for `llm.base-url` |
+| `classifier.api-key-env` | The **name** of the variable holding the key. Required with OpenRouter |
+| `classifier.model` | The decision model, for example `typesafe/jev-1.13` on OpenRouter. An ordinary chat model does not work here |
 | `skills` | Extra skills by name, loaded from `~/.claude/skills` |
 | `mcps` | Data servers warren can start: `command` (required), `args`, `env` (variables passed through from your shell), and `timeout`. `timeout` is how many seconds one tool call can run without reporting progress. `0` or absent means 60 seconds. Names use letters, digits, `_` and `-` |
 | `mcps-on` | The servers started at launch. Empty by default: the rest wait for `/mcp on <name>` |
 | `subagents.web-reader.model` | The model the web-reader runs on. It uses `llm`'s provider, endpoint and key. Required |
-| `subagents.web-reader.effort` | `off`, `low`, `medium` or `max`, as for `llm.effort`. Required |
+| `subagents.web-reader.effort` | `off`, `low`, `medium` or `max`: how much the model reasons before answering. Not every model accepts every level. Required |
 | `subagents.web-reader.enabled` | `true` to give warren the web through the web-reader; `false` for no web access at all. Absent means `false` |
 | `subagents.financial-data.model` | The model the financial-data agent runs on. It uses `llm`'s provider, endpoint and key. Required |
-| `subagents.financial-data.effort` | `off`, `low`, `medium` or `max`, as for `llm.effort`. Required |
+| `subagents.financial-data.effort` | As for `subagents.web-reader.effort`. Required |
 | `subagents.financial-data.enabled` | `true` to give warren Yahoo Finance data through the financial-data agent; `false` for none. Absent means `false` |
 
 warren checks the file before it opens a session. A misspelled key is an error, not
@@ -374,7 +404,9 @@ research it belongs to.
 | `no answer to read` | Setup ran with nothing to read, for example through a pipe, a redirect, or Ctrl-D at a question | Run warren in a terminal and answer the questions. Nothing was written; the next run asks again |
 | `provider is not openrouter, ollama, anthropic or llamacpp` | Unknown `llm.provider` | Use one of the four |
 | `llamacpp: sending request: … connection refused` | No llama.cpp server answers at `llm.base-url`. warren does not start one | Start your server, or correct `llm.base-url` |
-| `effort is not off, low, medium or max` | Unknown `effort` in `llm` or in a `subagents` entry | Use one of the four |
+| `effort is not off, low, medium or max` | Unknown `effort` in a `subagents` entry | Use one of the four |
+| `json: unknown field "effort"` | The file comes from an older warren, with `effort` in `llm` | Delete `effort` from `llm` |
+| `classifier provider is not openrouter, ollama or llamacpp` or `classifier: model is not set` | `warren.json` has no `classifier` section, or it is incomplete | Add the section from [Configure](#configure) |
 | `llm.models.…: model is not set` | One of the three models is missing | Name it in `llm.models` |
 | `json: unknown field "model"` | The file comes from an older warren, with one `model` and a list of `models` | In `llm`, delete `model` and write `models` as in [Configure](#configure) |
 | `model: … model not found` | The provider does not have one of the three models | Correct the name in `llm.models` |
@@ -385,7 +417,7 @@ research it belongs to.
 | `json: unknown field …` | A misspelled key in `warren.json` | Fix the spelling |
 | `resume: session not found` | No `sessions/<id>.json` in this folder | Start warren in the folder the session was exported from |
 | `resume: invalid session id` | The id is not one `/export` printed | Copy the id exactly as `/export` showed it |
-| `config not found: warren.json` | The file was removed between setup and startup | Run warren again; it asks the four questions |
+| `config not found: warren.json` | The file was removed between setup and startup | Run warren again; it asks the six questions |
 
 A server in `mcps-on` that fails to start does *not* stop warren. The error is printed
 before the chat opens, `/mcp` shows the server as `off`, and `/mcp on <name>` tries again.

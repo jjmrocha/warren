@@ -12,12 +12,17 @@ import (
 )
 
 const (
-	testKeyEnv = "WARREN_TEST_KEY"
-	testModel  = "z-ai/glm-5.3-flash"
+	testKeyEnv     = "WARREN_TEST_KEY"
+	testKey        = "sk-test"
+	testOpenRouter = "openrouter"
+	testOllama     = "ollama"
+	testLlamaCpp   = "llamacpp"
+	testModel      = "z-ai/glm-5.3-flash"
 
-	testSimpleModel   = "qwen/qwen4-mini"
-	testComplexModel  = "deepseek/deepseek-v4-pro"
-	testSubagentModel = "deepseek/deepseek-v4-flash"
+	testSimpleModel     = "qwen/qwen4-mini"
+	testComplexModel    = "deepseek/deepseek-v4-pro"
+	testClassifierModel = "typesafe/jev-1.13"
+	testSubagentModel   = "deepseek/deepseek-v4-flash"
 )
 
 func validConfig() string {
@@ -29,8 +34,12 @@ func validConfig() string {
       "simple": "` + testSimpleModel + `",
       "standard": "` + testModel + `",
       "complex": "` + testComplexModel + `"
-    },
-    "effort": "medium"
+    }
+  },
+  "classifier": {
+    "provider": "openrouter",
+    "api-key-env": "` + testKeyEnv + `",
+    "model": "` + testClassifierModel + `"
   },
   "skills": ["removing-ai-tells"],
   "mcps": {
@@ -69,7 +78,7 @@ func writeConfig(t testing.TB, dir, content string) {
 func TestLoad(t *testing.T) {
 	t.Run("reads the config in the working directory", func(t *testing.T) {
 		// given
-		t.Setenv(testKeyEnv, "sk-test")
+		t.Setenv(testKeyEnv, testKey)
 
 		dir := workDir(t)
 		writeConfig(t, dir, validConfig())
@@ -78,7 +87,8 @@ func TestLoad(t *testing.T) {
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, Models{Simple: testSimpleModel, Standard: testModel, Complex: testComplexModel}, result.LLM.Models)
-		assert.Equal(t, "sk-test", result.LLMConfig().APIKey)
+		assert.Equal(t, testKey, result.LLMConfig().APIKey)
+		assert.Equal(t, Classifier{Provider: testOpenRouter, APIKeyEnv: testKeyEnv, Model: testClassifierModel}, result.Classifier)
 		assert.Equal(t, []string{"removing-ai-tells"}, result.Skills)
 		assert.Equal(t, []string{"yfinance-mcp"}, result.MCPsOn)
 		expected := Subagents{
@@ -105,7 +115,8 @@ func TestLoad(t *testing.T) {
 			{name: "malformed json", content: "{"},
 			{name: "unknown key", content: `{"harness": "claude"}`},
 			{name: "misspelled section", content: `{"mcp": {}}`},
-			{name: "one model and a list", content: configWith(`"llm": {"provider": "ollama", "model": "qwen3", "models": ["qwen3"], "effort": "medium"}`)},
+			{name: "an effort in the llm section", content: configWith(`"llm": {"provider": "ollama", "models": ` + sameModel("qwen3") + `, "effort": "medium"}`)},
+			{name: "one model and a list", content: configWith(`"llm": {"provider": "ollama", "model": "qwen3", "models": ["qwen3"]}`)},
 		}
 
 		for _, testCase := range testCases {
@@ -129,32 +140,42 @@ func TestLoad(t *testing.T) {
 		}{
 			{
 				name:     "provider",
-				content:  configWith(`"llm": {"provider": "openai", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("m") + `, "effort": "medium"}`),
+				content:  configWith(`"llm": {"provider": "openai", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("m") + `}`),
 				expected: ErrInvalidProvider,
 			},
 			{
-				name:     "effort",
-				content:  configWith(`"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("m") + `, "effort": "extreme"}`),
-				expected: ErrInvalidEffort,
-			},
-			{
 				name:     "model",
-				content:  configWith(`"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("") + `, "effort": "medium"}`),
+				content:  configWith(`"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("") + `}`),
 				expected: ErrMissingModel,
 			},
 			{
 				name:     "unset api key variable",
-				content:  configWith(`"llm": {"provider": "openrouter", "api-key-env": "WARREN_TEST_UNSET", "models": ` + sameModel("m") + `, "effort": "medium"}`),
+				content:  configWith(`"llm": {"provider": "openrouter", "api-key-env": "WARREN_TEST_UNSET", "models": ` + sameModel("m") + `}`),
 				expected: ErrMissingAPIKey,
 			},
 			{
 				name:     "no api key variable",
-				content:  configWith(`"llm": {"provider": "anthropic", "models": ` + sameModel("m") + `, "effort": "medium"}`),
+				content:  configWith(`"llm": {"provider": "anthropic", "models": ` + sameModel("m") + `}`),
 				expected: ErrMissingAPIKey,
 			},
 			{
 				name:     "unset api key variable on llama.cpp",
-				content:  configWith(`"llm": {"provider": "llamacpp", "api-key-env": "WARREN_TEST_UNSET", "models": ` + sameModel("m") + `, "effort": "medium"}`),
+				content:  configWith(`"llm": {"provider": "llamacpp", "api-key-env": "WARREN_TEST_UNSET", "models": ` + sameModel("m") + `}`),
+				expected: ErrMissingAPIKey,
+			},
+			{
+				name:     "classifier provider",
+				content:  configWith(`"classifier": {"provider": "anthropic", "api-key-env": "` + testKeyEnv + `", "model": "m"}`),
+				expected: ErrInvalidClassifierProvider,
+			},
+			{
+				name:     "classifier model",
+				content:  configWith(`"classifier": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "model": ""}`),
+				expected: ErrMissingModel,
+			},
+			{
+				name:     "classifier api key",
+				content:  configWith(`"classifier": {"provider": "openrouter", "model": "m"}`),
 				expected: ErrMissingAPIKey,
 			},
 			{
@@ -212,7 +233,7 @@ func TestLoad(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				t.Setenv(testKeyEnv, "sk-test")
+				t.Setenv(testKeyEnv, testKey)
 
 				dir := workDir(t)
 				writeConfig(t, dir, testCase.content)
@@ -238,7 +259,7 @@ func TestLoad(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				writeConfig(t, workDir(t), configWith(`"llm": {"provider": "ollama", "models": `+testCase.models+`, "effort": "medium"}`))
+				writeConfig(t, workDir(t), configWith(`"llm": {"provider": "ollama", "models": `+testCase.models+`}`))
 				// when
 				_, err := Load()
 				// then
@@ -251,10 +272,10 @@ func TestLoad(t *testing.T) {
 
 	t.Run("requires the subagents section", func(t *testing.T) {
 		// given
-		t.Setenv(testKeyEnv, "sk-test")
+		t.Setenv(testKeyEnv, testKey)
 
 		dir := workDir(t)
-		content := `{"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("m") + `, "effort": "medium"}}`
+		content := `{"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("m") + `}}`
 		writeConfig(t, dir, content)
 		// when
 		_, err := Load()
@@ -267,24 +288,51 @@ func TestLoad(t *testing.T) {
 		assert.Contains(t, err.Error(), "subagents.financial-data: effort is not off, low, medium or max")
 	})
 
+	t.Run("requires the classifier section", func(t *testing.T) {
+		// given
+		writeConfig(t, workDir(t), `{"llm": {"provider": "ollama", "models": `+sameModel("m")+`}}`)
+		// when
+		_, err := Load()
+		// then
+		require.ErrorIs(t, err, ErrInvalidClassifierProvider)
+		assert.Contains(t, err.Error(), "classifier: model is not set")
+	})
+
+	t.Run("accepts a local classifier without an api key", func(t *testing.T) {
+		for _, provider := range []string{testOllama, testLlamaCpp} {
+			t.Run(provider, func(t *testing.T) {
+				// given
+				t.Setenv(testKeyEnv, testKey)
+				writeConfig(t, workDir(t), configWith(`"classifier": {"provider": "`+provider+`", "model": "nimble"}`))
+				// when
+				result, err := Load()
+				// then
+				require.NoError(t, err)
+				assert.Empty(t, result.ClassifierConfig().APIKey)
+			})
+		}
+	})
+
 	t.Run("reports every fault in one pass", func(t *testing.T) {
 		// given
 		dir := workDir(t)
-		content := configWith(`"llm": {"provider": "openai", "models": `+sameModel("")+`, "effort": "extreme"}`, `"skills": ["a/b"]`)
+		content := configWith(`"llm": {"provider": "openai", "models": `+sameModel("")+`}`, `"classifier": {"provider": "openai", "model": ""}`, `"skills": ["a/b"]`)
 		writeConfig(t, dir, content)
 		// when
 		_, err := Load()
 		// then
 		assert.ErrorIs(t, err, ErrInvalidProvider)
-		assert.ErrorIs(t, err, ErrInvalidEffort)
+		assert.ErrorIs(t, err, ErrInvalidClassifierProvider)
 		assert.ErrorIs(t, err, ErrMissingModel)
 		assert.ErrorIs(t, err, ErrInvalidSkillName)
 	})
 
 	t.Run("accepts ollama without an api key", func(t *testing.T) {
 		// given
+		t.Setenv(testKeyEnv, testKey)
+
 		dir := workDir(t)
-		content := configWith(`"llm": {"provider": "ollama", "base-url": "http://localhost:11434", "models": ` + sameModel("qwen3") + `, "effort": "off"}`)
+		content := configWith(`"llm": {"provider": "ollama", "base-url": "http://localhost:11434", "models": ` + sameModel("qwen3") + `}`)
 		writeConfig(t, dir, content)
 		// when
 		result, err := Load()
@@ -302,20 +350,20 @@ func TestLoad(t *testing.T) {
 		}{
 			{
 				name:     "no api key variable",
-				content:  configWith(`"llm": {"provider": "llamacpp", "models": ` + sameModel("qwen3") + `, "effort": "off"}`),
+				content:  configWith(`"llm": {"provider": "llamacpp", "models": ` + sameModel("qwen3") + `}`),
 				expected: llm.Config{Provider: llm.ProviderLlamaCpp},
 			},
 			{
 				name:     "api key variable with a value",
-				content:  configWith(`"llm": {"provider": "llamacpp", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("qwen3") + `, "effort": "off"}`),
-				expected: llm.Config{Provider: llm.ProviderLlamaCpp, APIKey: "sk-test"},
+				content:  configWith(`"llm": {"provider": "llamacpp", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("qwen3") + `}`),
+				expected: llm.Config{Provider: llm.ProviderLlamaCpp, APIKey: testKey},
 			},
 		}
 
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				t.Setenv(testKeyEnv, "sk-test")
+				t.Setenv(testKeyEnv, testKey)
 				writeConfig(t, workDir(t), testCase.content)
 				// when
 				result, err := Load()
@@ -328,13 +376,13 @@ func TestLoad(t *testing.T) {
 
 	t.Run("reads the config of the directory it is called from", func(t *testing.T) {
 		// given
-		t.Setenv(testKeyEnv, "sk-test")
+		t.Setenv(testKeyEnv, testKey)
 
 		first := workDir(t)
-		writeConfig(t, first, configWith(`"llm": {"provider": "openrouter", "api-key-env": "`+testKeyEnv+`", "models": `+sameModel("first")+`, "effort": "medium"}`))
+		writeConfig(t, first, configWith(`"llm": {"provider": "openrouter", "api-key-env": "`+testKeyEnv+`", "models": `+sameModel("first")+`}`))
 
 		second := t.TempDir()
-		writeConfig(t, second, configWith(`"llm": {"provider": "openrouter", "api-key-env": "`+testKeyEnv+`", "models": `+sameModel("second")+`, "effort": "medium"}`))
+		writeConfig(t, second, configWith(`"llm": {"provider": "openrouter", "api-key-env": "`+testKeyEnv+`", "models": `+sameModel("second")+`}`))
 
 		t.Chdir(second)
 		// when

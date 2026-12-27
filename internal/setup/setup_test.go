@@ -46,7 +46,7 @@ func TestBuildIfNeed(t *testing.T) {
 	t.Run("writes a config the working directory does not have", func(t *testing.T) {
 		// given
 		dir := workDir(t)
-		answer(t, testOllama+"\n"+modelAnswers(sameModels(testOllamaModel)))
+		answer(t, setupAnswers(testOllama, sameModels(testOllamaModel)))
 		// when
 		err := BuildIfNeed()
 		// then
@@ -61,15 +61,17 @@ func TestBuildIfNeed(t *testing.T) {
 			keyEnv   string
 			provider string
 		}{
-			{name: testOpenRouter, answers: testOpenRouter + "\n" + modelAnswers(sameModels("z-ai/glm-5.3-flash")), keyEnv: "OPEN_ROUTER_KEY", provider: testOpenRouter},
-			{name: testAnthropic, answers: testAnthropic + "\n" + modelAnswers(sameModels("claude-opus-5")), keyEnv: "ANTHROPIC_API_KEY", provider: testAnthropic},
-			{name: testOllama, answers: testOllama + "\n" + modelAnswers(sameModels("qwen3")), provider: testOllama},
-			{name: testLlamaCpp, answers: testLlamaCpp + "\n" + modelAnswers(sameModels("ggml-org/gemma-3-4b-it-GGUF:Q4_K_M")), provider: testLlamaCpp},
+			{name: testOpenRouter, answers: setupAnswers(testOpenRouter, sameModels("z-ai/glm-5.3-flash")), provider: testOpenRouter},
+			{name: testAnthropic, answers: setupAnswers(testAnthropic, sameModels("claude-opus-5")), keyEnv: "ANTHROPIC_API_KEY", provider: testAnthropic},
+			{name: testOllama, answers: setupAnswers(testOllama, sameModels("qwen3")), provider: testOllama},
+			{name: testLlamaCpp, answers: setupAnswers(testLlamaCpp, sameModels("ggml-org/gemma-3-4b-it-GGUF:Q4_K_M")), provider: testLlamaCpp},
 		}
 
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
+				t.Setenv("OPEN_ROUTER_KEY", "sk-test")
+
 				if testCase.keyEnv != "" {
 					t.Setenv(testCase.keyEnv, "sk-test")
 				}
@@ -93,7 +95,7 @@ func TestBuildIfNeed(t *testing.T) {
 		dir := workDir(t)
 		path := filepath.Join(dir, config.FileName)
 		require.NoError(t, os.WriteFile(path, []byte("{}"), 0o600))
-		answer(t, testOllama+"\n"+modelAnswers(sameModels(testOllamaModel)))
+		answer(t, setupAnswers(testOllama, sameModels(testOllamaModel)))
 		// when
 		err := BuildIfNeed()
 		// then

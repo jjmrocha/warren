@@ -7,11 +7,13 @@ import (
 	"github.com/jjmrocha/ai-chat/chat"
 	"github.com/jjmrocha/ai-chat/ui"
 	"github.com/jjmrocha/ai-toolkit/agent"
+	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/tools"
 	"github.com/jjmrocha/warren/internal/config"
 	"github.com/jjmrocha/warren/internal/prompt"
+	"github.com/jjmrocha/warren/internal/routing"
 	"github.com/jjmrocha/warren/internal/session"
 	"github.com/jjmrocha/warren/internal/subagents"
 )
@@ -21,6 +23,11 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	llmClient, err := llm.New(cfg.LLMConfig())
 	if err != nil {
 		return fmt.Errorf("model: %w", err)
+	}
+
+	classifier, err := decision.New(cfg.ClassifierConfig())
+	if err != nil {
+		return fmt.Errorf("classifier: %w", err)
 	}
 
 	// Initialize the skills collection
@@ -51,7 +58,8 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	waiting := ui.StartWaiting(ctx, "Starting warren…")
 	defer waiting.Stop()
 
-	if err = checkModels(ctx, llmClient, cfg.LLM.Models); err != nil {
+	levels, err := routing.NewLevels(ctx, llmClient, cfg.LLM.Models)
+	if err != nil {
 		return fmt.Errorf("model: %w", err)
 	}
 
@@ -79,7 +87,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	defer team.Close()
 
 	// Initialize the agent
-	ag, err := agent.New(ctx, agent.Config{Model: cfg.LLM.Models.Standard, Effort: llm.Effort(cfg.LLM.Effort)}, llmClient)
+	model, effort := levels.Default()
+
+	ag, err := agent.New(ctx, agent.Config{Model: model, Effort: effort, Interceptor: routing.Interceptor(classifier, levels)}, llmClient)
 	if err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
@@ -96,7 +106,12 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	}
 
 	// Initialize the chat
-	chatAgent := chat.New("WARREN", ag, append(buildCommands(mng, skills, ag, cfg.LLM.Models.Names()), team.ChatOption())...)
+	options := append(buildCommands(mng, skills, ag),
+		team.ChatOption(),
+		chat.WithStatusFormatter(statusFormatter(levels)),
+		chat.WithTelemetryFormatter(telemetryFormatter),
+	)
+	chatAgent := chat.New("WARREN", ag, options...)
 
 	// Build prompt
 	systemPrompt := prompt.Build(prompt.Request{

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,11 +14,12 @@ import (
 
 func configWith(overrides ...string) string {
 	fields := map[string]string{
-		"llm":       `{"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel(testModel) + `, "effort": "medium"}`,
-		"skills":    `[]`,
-		"mcps":      `{}`,
-		"mcps-on":   `[]`,
-		"subagents": `{"web-reader": {"model": "` + testSubagentModel + `", "effort": "medium", "enabled": true}, "financial-data": {"model": "` + testSubagentModel + `", "effort": "medium", "enabled": true}}`,
+		"llm":        `{"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel(testModel) + `}`,
+		"classifier": `{"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "model": "` + testClassifierModel + `"}`,
+		"skills":     `[]`,
+		"mcps":       `{}`,
+		"mcps-on":    `[]`,
+		"subagents":  `{"web-reader": {"model": "` + testSubagentModel + `", "effort": "medium", "enabled": true}, "financial-data": {"model": "` + testSubagentModel + `", "effort": "medium", "enabled": true}}`,
 	}
 
 	for _, override := range overrides {
@@ -35,7 +37,7 @@ func configWith(overrides ...string) string {
 
 func mustLoad(t *testing.T, content string) *Config {
 	t.Helper()
-	t.Setenv(testKeyEnv, "sk-test")
+	t.Setenv(testKeyEnv, testKey)
 
 	dir := workDir(t)
 	writeConfig(t, dir, content)
@@ -49,7 +51,7 @@ func mustLoad(t *testing.T, content string) *Config {
 func TestProviders(t *testing.T) {
 	t.Run("holds every provider warren accepts", func(t *testing.T) {
 		// given
-		expected := []string{"anthropic", "llamacpp", "ollama", "openrouter"}
+		expected := []string{"anthropic", testLlamaCpp, testOllama, testOpenRouter}
 		// when
 		result := slices.Sorted(Providers.Values())
 		// then
@@ -57,40 +59,36 @@ func TestProviders(t *testing.T) {
 	})
 }
 
-func TestModelsNames(t *testing.T) {
-	const (
-		small  = "qwen3:4b"
-		medium = "qwen3:14b"
-		large  = "qwen3:32b"
-	)
-
-	testCases := []struct {
-		name     string
-		models   Models
-		expected []string
-	}{
-		{name: "from simple to complex", models: Models{Simple: small, Standard: medium, Complex: large}, expected: []string{small, medium, large}},
-		{name: "one model for every level", models: Models{Simple: medium, Standard: medium, Complex: medium}, expected: []string{medium}},
-		{name: "the same simple and complex model", models: Models{Simple: small, Standard: medium, Complex: small}, expected: []string{small, medium}},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			// when
-			result := testCase.models.Names()
-			// then
-			assert.Equal(t, testCase.expected, result)
-		})
-	}
-}
-
 func TestLLMConfig(t *testing.T) {
 	t.Run("carries the provider settings and no model", func(t *testing.T) {
 		// given
 		config := mustLoad(t, validConfig())
-		expected := llm.Config{Provider: llm.ProviderOpenRouter, APIKey: "sk-test"}
+		expected := llm.Config{Provider: llm.ProviderOpenRouter, APIKey: testKey}
 		// when
 		result := config.LLMConfig()
+		// then
+		assert.Equal(t, expected, result)
+	})
+}
+
+func TestClassifierProviders(t *testing.T) {
+	t.Run("holds every classifier provider warren accepts", func(t *testing.T) {
+		// given
+		expected := []string{testLlamaCpp, testOllama, testOpenRouter}
+		// when
+		result := slices.Sorted(ClassifierProviders.Values())
+		// then
+		assert.Equal(t, expected, result)
+	})
+}
+
+func TestClassifierConfig(t *testing.T) {
+	t.Run("carries the classifier settings", func(t *testing.T) {
+		// given
+		config := mustLoad(t, configWith(`"classifier": {"provider": "llamacpp", "base-url": "http://localhost:8080", "api-key-env": "`+testKeyEnv+`", "model": "kev"}`))
+		expected := decision.Config{Provider: decision.ProviderLlamaCpp, BaseURL: "http://localhost:8080", APIKey: testKey, Model: "kev"}
+		// when
+		result := config.ClassifierConfig()
 		// then
 		assert.Equal(t, expected, result)
 	})

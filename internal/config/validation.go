@@ -29,6 +29,7 @@ func validate(cfg *Config) error {
 	var problems []error
 
 	problems = append(problems, validateLLM(cfg.LLM)...)
+	problems = append(problems, validateClassifier(cfg.Classifier)...)
 
 	for _, skillName := range cfg.Skills {
 		if !validName(skillName) {
@@ -65,21 +66,9 @@ func validateLLM(l LLM) []error {
 		problems = append(problems, fmt.Errorf("%w: %s", ErrInvalidProvider, l.Provider))
 	}
 
-	if !efforts.Contains(l.Effort) {
-		problems = append(problems, fmt.Errorf("%w: %s", ErrInvalidEffort, l.Effort))
-	}
-
 	problems = append(problems, validateModels(l.Models)...)
 
-	if l.Provider == string(llm.ProviderOllama) {
-		return problems
-	}
-
-	if l.Provider == string(llm.ProviderLlamaCpp) && l.APIKeyEnv == "" {
-		return problems
-	}
-
-	if l.APIKeyEnv == "" || os.Getenv(l.APIKeyEnv) == "" {
+	if apiKeyMissing(l.Provider, l.APIKeyEnv) {
 		problems = append(problems, fmt.Errorf("%w: %s", ErrMissingAPIKey, l.APIKeyEnv))
 	}
 
@@ -105,6 +94,36 @@ func validateModels(models Models) []error {
 	}
 
 	return problems
+}
+
+func validateClassifier(c Classifier) []error {
+	var problems []error
+
+	if !ClassifierProviders.Contains(c.Provider) {
+		problems = append(problems, fmt.Errorf("%w: %s", ErrInvalidClassifierProvider, c.Provider))
+	}
+
+	if c.Model == "" {
+		problems = append(problems, fmt.Errorf("classifier: %w", ErrMissingModel))
+	}
+
+	if apiKeyMissing(c.Provider, c.APIKeyEnv) {
+		problems = append(problems, fmt.Errorf("classifier: %w: %s", ErrMissingAPIKey, c.APIKeyEnv))
+	}
+
+	return problems
+}
+
+func apiKeyMissing(provider, envName string) bool {
+	if provider == string(llm.ProviderOllama) {
+		return false
+	}
+
+	if envName == "" {
+		return provider != string(llm.ProviderLlamaCpp)
+	}
+
+	return os.Getenv(envName) == ""
 }
 
 func validateSubagent(name string, s Subagent) []error {

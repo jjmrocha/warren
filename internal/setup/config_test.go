@@ -17,12 +17,13 @@ import (
 )
 
 const (
-	testModel       = "z-ai/glm-5.3-flash"
-	testOpenRouter  = "openrouter"
-	testAnthropic   = "anthropic"
-	testOllama      = "ollama"
-	testOllamaModel = "qwen3"
-	testLlamaCpp    = "llamacpp"
+	testModel           = "z-ai/glm-5.3-flash"
+	testOpenRouter      = "openrouter"
+	testAnthropic       = "anthropic"
+	testOllama          = "ollama"
+	testOllamaModel     = "qwen3"
+	testLlamaCpp        = "llamacpp"
+	testClassifierModel = "typesafe/jev-1.13"
 )
 
 func testModels() config.Models {
@@ -37,15 +38,23 @@ func modelAnswers(models config.Models) string {
 	return models.Simple + "\n" + models.Standard + "\n" + models.Complex + "\n"
 }
 
+func setupAnswers(provider string, models config.Models) string {
+	return provider + "\n" + modelAnswers(models) + testOpenRouter + "\n" + testClassifierModel + "\n"
+}
+
+func givenAnswers(provider string, models config.Models) answers {
+	return answers{provider: provider, models: models, classifierProvider: testOpenRouter, classifierModel: testClassifierModel}
+}
+
 func TestAskConfig(t *testing.T) {
 	t.Run("collects every answer", func(t *testing.T) {
 		// given
-		in := bufio.NewReader(strings.NewReader("openrouter\n" + modelAnswers(testModels())))
+		in := bufio.NewReader(strings.NewReader(setupAnswers(testOpenRouter, testModels())))
 		// when
 		result, err := askConfig(in, &strings.Builder{})
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, answers{provider: testOpenRouter, models: testModels()}, result)
+		assert.Equal(t, givenAnswers(testOpenRouter, testModels()), result)
 	})
 
 	t.Run("opens with what setup is about to do", func(t *testing.T) {
@@ -55,7 +64,7 @@ func TestAskConfig(t *testing.T) {
 
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader(testOllama + "\n" + modelAnswers(sameModels(testOllamaModel))))
+		in := bufio.NewReader(strings.NewReader(setupAnswers(testOllama, sameModels(testOllamaModel))))
 		// when
 		_, err := askConfig(in, &out)
 		// then
@@ -73,25 +82,27 @@ func TestAskConfig(t *testing.T) {
 		// given
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader(testOllama + "\n" + modelAnswers(sameModels(testOllamaModel))))
+		in := bufio.NewReader(strings.NewReader(setupAnswers(testOllama, sameModels(testOllamaModel))))
 		// when
 		_, err := askConfig(in, &out)
 		// then
 		require.NoError(t, err)
-		assert.Contains(t, out.String(), "anthropic, llamacpp, ollama, openrouter")
+		assert.Contains(t, out.String(), "Provider [anthropic, llamacpp, ollama, openrouter]")
+		assert.Contains(t, out.String(), "Classifier provider [llamacpp, ollama, openrouter]")
 	})
 
 	t.Run("asks again after an answer it cannot use", func(t *testing.T) {
 		// given
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader("openai\nanthropic\nbad name\nclaude-haiku-5-5\nclaude-sonnet-5-6\nclaude-opus-5\n"))
+		in := bufio.NewReader(strings.NewReader("openai\nanthropic\nbad name\nclaude-haiku-5-5\nclaude-sonnet-5-6\nclaude-opus-5\nanthropic\nopenrouter\n" + testClassifierModel + "\n"))
 		// when
 		result, err := askConfig(in, &out)
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, answers{provider: testAnthropic, models: config.Models{Simple: "claude-haiku-5-5", Standard: "claude-sonnet-5-6", Complex: "claude-opus-5"}}, result)
+		assert.Equal(t, givenAnswers(testAnthropic, config.Models{Simple: "claude-haiku-5-5", Standard: "claude-sonnet-5-6", Complex: "claude-opus-5"}), result)
 		assert.Contains(t, out.String(), `"openai" is not one of`)
+		assert.Contains(t, out.String(), `"anthropic" is not one of: llamacpp, ollama, openrouter`)
 		assert.Contains(t, out.String(), `"bad name" is not a valid answer`)
 	})
 
@@ -119,7 +130,7 @@ func TestAskConfig(t *testing.T) {
 func TestRenderConfig(t *testing.T) {
 	t.Run("writes the config the answers describe", func(t *testing.T) {
 		// given
-		given := answers{provider: testOpenRouter, models: testModels()}
+		given := givenAnswers(testOpenRouter, testModels())
 		// when
 		content, err := renderConfig(given)
 		// then
@@ -131,7 +142,7 @@ func TestRenderConfig(t *testing.T) {
 		assert.Equal(t, "openrouter", result.LLM.Provider)
 		assert.Equal(t, "OPEN_ROUTER_KEY", result.LLM.APIKeyEnv)
 		assert.Equal(t, testModels(), result.LLM.Models)
-		assert.Equal(t, string(llm.EffortMedium), result.LLM.Effort)
+		assert.Equal(t, config.Classifier{Provider: testOpenRouter, APIKeyEnv: "OPEN_ROUTER_KEY", Model: testClassifierModel}, result.Classifier)
 		assert.Empty(t, result.Skills)
 		assert.Empty(t, result.MCPsOn)
 		assert.Empty(t, result.MCPClients())
@@ -142,7 +153,7 @@ func TestRenderConfig(t *testing.T) {
 
 	t.Run("leaves out what the provider does not need", func(t *testing.T) {
 		// given
-		given := answers{provider: testOllama, models: sameModels(testOllamaModel)}
+		given := answers{provider: testOllama, models: sameModels(testOllamaModel), classifierProvider: testOllama, classifierModel: "nimble"}
 		// when
 		content, err := renderConfig(given)
 		// then
@@ -166,7 +177,7 @@ func TestRenderConfig(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				given := answers{provider: testCase.provider, models: testModels()}
+				given := givenAnswers(testCase.provider, testModels())
 				// when
 				content, err := renderConfig(given)
 				// then

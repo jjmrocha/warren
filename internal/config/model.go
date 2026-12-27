@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/go-algo/fn"
@@ -14,6 +15,8 @@ import (
 
 const FileName = "warren.json"
 
+const ClassifierMaxInputBytes = 64_000
+
 var Providers = sets.New(
 	string(llm.ProviderOpenRouter),
 	string(llm.ProviderOllama),
@@ -21,12 +24,19 @@ var Providers = sets.New(
 	string(llm.ProviderLlamaCpp),
 )
 
+var ClassifierProviders = sets.New(
+	string(decision.ProviderOpenRouter),
+	string(decision.ProviderOllama),
+	string(decision.ProviderLlamaCpp),
+)
+
 type Config struct {
-	LLM       LLM            `json:"llm"`
-	Skills    []string       `json:"skills"`
-	MCPs      map[string]MCP `json:"mcps"`
-	MCPsOn    []string       `json:"mcps-on"`
-	Subagents Subagents      `json:"subagents"`
+	LLM        LLM            `json:"llm"`
+	Classifier Classifier     `json:"classifier"`
+	Skills     []string       `json:"skills"`
+	MCPs       map[string]MCP `json:"mcps"`
+	MCPsOn     []string       `json:"mcps-on"`
+	Subagents  Subagents      `json:"subagents"`
 }
 
 type LLM struct {
@@ -34,13 +44,19 @@ type LLM struct {
 	BaseURL   string `json:"base-url,omitempty"`
 	APIKeyEnv string `json:"api-key-env,omitempty"`
 	Models    Models `json:"models"`
-	Effort    string `json:"effort"`
 }
 
 type Models struct {
 	Simple   string `json:"simple"`
 	Standard string `json:"standard"`
 	Complex  string `json:"complex"`
+}
+
+type Classifier struct {
+	Provider  string `json:"provider"`
+	BaseURL   string `json:"base-url,omitempty"`
+	APIKeyEnv string `json:"api-key-env,omitempty"`
+	Model     string `json:"model"`
 }
 
 type Subagents struct {
@@ -61,23 +77,20 @@ type MCP struct {
 	Timeout uint     `json:"timeout,omitempty"`
 }
 
-func (m Models) Names() []string {
-	var names []string
-
-	for _, name := range []string{m.Simple, m.Standard, m.Complex} {
-		if !slices.Contains(names, name) {
-			names = append(names, name)
-		}
-	}
-
-	return names
-}
-
 func (c *Config) LLMConfig() llm.Config {
 	return llm.Config{
 		Provider: llm.Provider(c.LLM.Provider),
 		BaseURL:  c.LLM.BaseURL,
 		APIKey:   os.Getenv(c.LLM.APIKeyEnv),
+	}
+}
+
+func (c *Config) ClassifierConfig() decision.Config {
+	return decision.Config{
+		Provider: decision.Provider(c.Classifier.Provider),
+		BaseURL:  c.Classifier.BaseURL,
+		APIKey:   os.Getenv(c.Classifier.APIKeyEnv),
+		Model:    c.Classifier.Model,
 	}
 }
 
