@@ -49,7 +49,7 @@ func mustLoad(t *testing.T, content string) *Config {
 func TestProviders(t *testing.T) {
 	t.Run("holds every provider warren accepts", func(t *testing.T) {
 		// given
-		expected := []string{"anthropic", "ollama", "openrouter"}
+		expected := []string{"anthropic", "llamacpp", "ollama", "openrouter"}
 		// when
 		result := slices.Sorted(Providers.Values())
 		// then

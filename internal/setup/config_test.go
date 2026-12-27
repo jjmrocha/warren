@@ -22,6 +22,7 @@ const (
 	testAnthropic   = "anthropic"
 	testOllama      = "ollama"
 	testOllamaModel = "qwen3"
+	testLlamaCpp    = "llamacpp"
 )
 
 func TestAskConfig(t *testing.T) {
@@ -65,7 +66,7 @@ func TestAskConfig(t *testing.T) {
 		_, err := askConfig(in, &out)
 		// then
 		require.NoError(t, err)
-		assert.Contains(t, out.String(), "anthropic, ollama, openrouter")
+		assert.Contains(t, out.String(), "anthropic, llamacpp, ollama, openrouter")
 	})
 
 	t.Run("asks again after an answer it cannot use", func(t *testing.T) {
@@ -148,6 +149,7 @@ func TestRenderConfig(t *testing.T) {
 			{name: testOpenRouter, provider: testOpenRouter, expected: "OPEN_ROUTER_KEY"},
 			{name: testAnthropic, provider: testAnthropic, expected: "ANTHROPIC_API_KEY"},
 			{name: testOllama, provider: testOllama, expected: ""},
+			{name: testLlamaCpp, provider: testLlamaCpp, expected: ""},
 		}
 
 		for _, testCase := range testCases {

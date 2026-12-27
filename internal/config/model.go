@@ -18,6 +18,7 @@ var Providers = sets.New(
 	string(llm.ProviderOpenRouter),
 	string(llm.ProviderOllama),
 	string(llm.ProviderAnthropic),
+	string(llm.ProviderLlamaCpp),
 )
 
 type Config struct {

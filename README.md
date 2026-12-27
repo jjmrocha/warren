@@ -125,7 +125,7 @@ contents, and saved in the folder you started warren in.
 
 | What | Why |
 |---|---|
-| An API key for [OpenRouter](https://openrouter.ai) or [Anthropic](https://console.anthropic.com), or a local [Ollama](https://ollama.com) | The model warren thinks with |
+| An API key for [OpenRouter](https://openrouter.ai) or [Anthropic](https://console.anthropic.com), or your own [Ollama](https://ollama.com) or [llama.cpp](https://github.com/ggml-org/llama.cpp) server | The model warren thinks with |
 | `npx`, from [Node.js](https://nodejs.org), on your `PATH` | Starts [donsetch](https://github.com/dondai44423/donsetch), the web-reader's search, page reading and crawling. No key or account needed. **warren will not start without it** while the web-reader is on |
 | [`uv`](https://github.com/astral-sh/uv) on your `PATH` | Runs the valuation script, and the financial-data agent's Yahoo Finance server. **warren will not start without it** while the financial-data agent is on |
 | [Go 1.27.5 or newer](https://go.dev/dl/) | To build warren |
@@ -187,7 +187,7 @@ which you can edit later. warren also loads buffett-valuation and company-resear
 
 and will not start without them — github.com/jjmrocha/investing-skills
 
-Provider [anthropic, ollama, openrouter]: openrouter
+Provider [anthropic, llamacpp, ollama, openrouter]: openrouter
 Model: z-ai/glm-5.3-flash
 ```
 
@@ -298,9 +298,9 @@ default. Delete it and the next run asks the two questions again.
 
 | Key | What it does |
 |---|---|
-| `llm.provider` | `openrouter`, `ollama` or `anthropic` |
-| `llm.base-url` | Overrides the provider's endpoint. Leave it out to use the standard one |
-| `llm.api-key-env` | The **name** of the variable holding your key, never the key itself. Required except with Ollama |
+| `llm.provider` | `openrouter`, `ollama`, `anthropic` or `llamacpp` |
+| `llm.base-url` | Overrides the provider's endpoint. Leave it out to use the standard one. For a llama.cpp server, that is `http://localhost:9931` |
+| `llm.api-key-env` | The **name** of the variable holding your key, never the key itself. Required with OpenRouter and Anthropic. With llama.cpp, set it only if your server asks for a key |
 | `llm.model` | The model warren starts with |
 | `llm.models` | The models `/model` can switch between |
 | `llm.effort` | `off`, `low`, `medium` or `max`: how much the model reasons before answering. Not every model accepts every level; `/effort` lists the ones yours does |
@@ -348,7 +348,8 @@ research it belongs to.
 | `skill folder not found: …` | A skill is missing from `~/.claude/skills` | Install it (step 2 above). Every missing skill is listed at once |
 | `api key variable is not set` | `api-key-env` names a variable with no value | `export` it, or point `api-key-env` at the one you use |
 | `no answer to read` | Setup ran with nothing to read, for example through a pipe, a redirect, or Ctrl-D at a question | Run warren in a terminal and answer the questions. Nothing was written; the next run asks again |
-| `provider is not openrouter, ollama or anthropic` | Unknown `llm.provider` | Use one of the three |
+| `provider is not openrouter, ollama, anthropic or llamacpp` | Unknown `llm.provider` | Use one of the four |
+| `llamacpp: sending request: … connection refused` | No llama.cpp server answers at `llm.base-url`. warren does not start one | Start your server, or correct `llm.base-url` |
 | `effort is not off, low, medium or max` | Unknown `effort` in `llm` or in a `subagents` entry | Use one of the four |
 | `model is not set` | `llm.model` is empty | Name the model warren starts with |
 | `skill name is not a bare name` | A name in `skills` uses something other than letters, digits, `_` and `-` | Use the skill's folder name in `~/.claude/skills` |

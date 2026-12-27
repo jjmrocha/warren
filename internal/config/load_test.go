@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -141,6 +142,11 @@ func TestLoad(t *testing.T) {
 				expected: ErrMissingAPIKey,
 			},
 			{
+				name:     "unset api key variable on llama.cpp",
+				content:  configWith(`"llm": {"provider": "llamacpp", "api-key-env": "WARREN_TEST_UNSET", "model": "m", "effort": "medium"}`),
+				expected: ErrMissingAPIKey,
+			},
+			{
 				name:     "boot server not registered",
 				content:  configWith(`"mcps-on": ["github"]`),
 				expected: ErrUnknownMCP,
@@ -250,6 +256,38 @@ func TestLoad(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, result.LLMConfig().APIKey)
 		assert.Equal(t, "http://localhost:11434", result.LLMConfig().BaseURL)
+	})
+
+	t.Run("accepts llama.cpp with or without an api key", func(t *testing.T) {
+		testCases := []struct {
+			name     string
+			content  string
+			expected llm.Config
+		}{
+			{
+				name:     "no api key variable",
+				content:  configWith(`"llm": {"provider": "llamacpp", "model": "qwen3", "effort": "off"}`),
+				expected: llm.Config{Provider: llm.ProviderLlamaCpp},
+			},
+			{
+				name:     "api key variable with a value",
+				content:  configWith(`"llm": {"provider": "llamacpp", "api-key-env": "` + testKeyEnv + `", "model": "qwen3", "effort": "off"}`),
+				expected: llm.Config{Provider: llm.ProviderLlamaCpp, APIKey: "sk-test"},
+			},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				t.Setenv(testKeyEnv, "sk-test")
+				writeConfig(t, workDir(t), testCase.content)
+				// when
+				result, err := Load()
+				// then
+				require.NoError(t, err)
+				assert.Equal(t, testCase.expected, result.LLMConfig())
+			})
+		}
 	})
 
 	t.Run("reads the config of the directory it is called from", func(t *testing.T) {

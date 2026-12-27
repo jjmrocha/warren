@@ -64,6 +64,7 @@ func TestBuildIfNeed(t *testing.T) {
 			{name: testOpenRouter, answers: testOpenRouter + "\nz-ai/glm-5.3-flash\n", keyEnv: "OPEN_ROUTER_KEY", provider: testOpenRouter},
 			{name: testAnthropic, answers: testAnthropic + "\nclaude-opus-5\n", keyEnv: "ANTHROPIC_API_KEY", provider: testAnthropic},
 			{name: testOllama, answers: testOllama + "\nqwen3\n", provider: testOllama},
+			{name: testLlamaCpp, answers: testLlamaCpp + "\nggml-org/gemma-3-4b-it-GGUF:Q4_K_M\n", provider: testLlamaCpp},
 		}
 
 		for _, testCase := range testCases {

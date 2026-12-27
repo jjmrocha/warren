@@ -4,7 +4,7 @@ import "errors"
 
 var (
 	ErrConfigNotFound    = errors.New("config not found")
-	ErrInvalidProvider   = errors.New("provider is not openrouter, ollama or anthropic")
+	ErrInvalidProvider   = errors.New("provider is not openrouter, ollama, anthropic or llamacpp")
 	ErrInvalidEffort     = errors.New("effort is not off, low, medium or max")
 	ErrInvalidMCPName    = errors.New("mcp name is not a bare name")
 	ErrInvalidSkillName  = errors.New("skill name is not a bare name")

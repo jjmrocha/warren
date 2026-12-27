@@ -77,6 +77,10 @@ func validateLLM(l LLM) []error {
 		return problems
 	}
 
+	if l.Provider == string(llm.ProviderLlamaCpp) && l.APIKeyEnv == "" {
+		return problems
+	}
+
 	if l.APIKeyEnv == "" || os.Getenv(l.APIKeyEnv) == "" {
 		problems = append(problems, fmt.Errorf("%w: %s", ErrMissingAPIKey, l.APIKeyEnv))
 	}
