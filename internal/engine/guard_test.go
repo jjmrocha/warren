@@ -24,6 +24,7 @@ func TestGuardFiles(t *testing.T) {
 			{name: "config behind a detour", call: fileCall("file_write", "notes/../warren.json")},
 			{name: "config in another case", call: fileCall("file_write", "Warren.JSON")},
 			{name: "session file", call: fileCall("file_write", "sessions/4th2w29y76ozr1zthqah9dbnm.json")},
+			{name: "saved subagent run", call: fileCall("file_write", "sessions/debug/4th2w29y76ozr1zthqah9dbnm-001-web-reader.json")},
 			{name: "sessions folder", call: fileCall("file_delete", "sessions")},
 			{name: "sessions in another case", call: fileCall("file_edit", "Sessions/x.json")},
 		}

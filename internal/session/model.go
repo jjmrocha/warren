@@ -4,12 +4,23 @@ import "time"
 
 const DirName = "sessions"
 
+const debugFolder = "debug"
+
 type file struct {
 	Session  string    `json:"session"`
 	Exported time.Time `json:"exported"`
 	Provider string    `json:"provider,omitempty"`
 	Model    string    `json:"model,omitempty"`
 	Effort   string    `json:"effort,omitempty"`
+	Messages []message `json:"messages"`
+}
+
+type debugRun struct {
+	Session  string    `json:"session"`
+	Sequence int       `json:"sequence"`
+	Agent    string    `json:"agent"`
+	Finished time.Time `json:"finished"`
+	Error    string    `json:"error,omitempty"`
 	Messages []message `json:"messages"`
 }
 

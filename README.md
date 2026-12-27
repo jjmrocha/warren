@@ -233,6 +233,23 @@ warren -resume <id>
 
 The conversation is replayed on screen and the model continues from it.
 
+### Saving what the helper agents did
+
+warren shows only the final answer of each helper agent. To keep every step, start warren with
+`-debug`, alone or together with `-resume`:
+
+```sh
+warren -debug
+```
+
+Each run of a helper agent is saved to its own file in `sessions/debug/`, also when the run
+fails. The name holds the session id, a number and the agent, for example
+`<id>-003-web-reader.json`. The number shows the order in which the runs finished. The file
+holds the task, every search and page, the answer and any error.
+
+Only you can read the files, and warren never deletes them. They hold the text of the web
+pages that were read, and warren's own file search can find that text.
+
 ### The web-reader
 
 warren does not read the web itself. It hands each piece of reading to a helper agent, the

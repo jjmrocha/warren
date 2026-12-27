@@ -11,8 +11,9 @@ func Parse(args []string) *Args {
 
 	flags := flag.NewFlagSet("warren", flag.ExitOnError)
 	flags.StringVar(&result.SessionID, "resume", "", "id of an exported session to resume")
+	flags.BoolVar(&result.Debug, "debug", false, "save each subagent run to sessions/debug")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintln(flags.Output(), "Usage: warren [-resume <id>]")
+		_, _ = fmt.Fprintln(flags.Output(), "Usage: warren [-resume <id>] [-debug]")
 		flags.PrintDefaults()
 	}
 

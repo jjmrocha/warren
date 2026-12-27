@@ -16,7 +16,7 @@ import (
 	"github.com/jjmrocha/warren/internal/subagents"
 )
 
-func Run(ctx context.Context, cfg *config.Config, sessionID string) error {
+func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) error {
 	// Initialize the LLM
 	llmClient, err := llm.New(cfg.LLMConfig())
 	if err != nil {
@@ -81,6 +81,15 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string) error {
 	}
 
 	defer ag.Close()
+
+	if debug {
+		debugger, err := session.Debugger(ag)
+		if err != nil {
+			return fmt.Errorf("debug: %w", err)
+		}
+
+		team.SetDebugger(debugger)
+	}
 
 	// Initialize the chat
 	chatAgent := chat.New("WARREN", ag, append(buildCommands(mng, skills, ag, cfg.LLM.Models), team.ChatOption())...)

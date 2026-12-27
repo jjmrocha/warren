@@ -19,6 +19,7 @@ import (
 )
 
 const (
+	webReaderName          = "web-reader"
 	testWebReaderModel     = "deepseek/deepseek-v4-flash"
 	testFinancialDataModel = "z-ai/glm-5.3"
 	answerReply            = `{"message":{"content":"the answer"},"done":true,"prompt_eval_count":20,"eval_count":10}`
@@ -108,7 +109,7 @@ func installFakeWebReader(t *testing.T, err error) *fakeSubagent {
 
 	previous := registerWebReader
 	t.Cleanup(func() { registerWebReader = previous })
-	registerWebReader = fake.register(t, "web-reader", "Reads the web", err)
+	registerWebReader = fake.register(t, webReaderName, "Reads the web", err)
 
 	return fake
 }
@@ -303,7 +304,7 @@ func TestTeamChatOption(t *testing.T) {
 		var seen []string
 
 		fake.onChat = func() { seen = append(seen, chatCore.StatusText()) }
-		call := llm.ToolCall{ID: "1", Name: "subagent", Arguments: map[string]any{"agent": "web-reader", "prompt": "Ferrari FY2025 revenue"}}
+		call := llm.ToolCall{ID: "1", Name: "subagent", Arguments: map[string]any{"agent": webReaderName, "prompt": "Ferrari FY2025 revenue"}}
 		// when
 		_, err = toolBox.Execute(context.Background(), call)
 		// then
@@ -324,6 +325,39 @@ func TestTeamChatOption(t *testing.T) {
 		chatCore := chat.New("WARREN", mainAgent, team.ChatOption())
 		// then
 		assert.NotContains(t, chatCore.StatusText(), "sub-agents")
+	})
+}
+
+func TestTeamSetDebugger(t *testing.T) {
+	t.Run("hands each finished run to the debugger", func(t *testing.T) {
+		// given
+		installFakeWebReader(t, nil)
+		toolBox := tools.NewToolBox()
+
+		team, err := Start(t.Context(), toolBox, newConfig(true, false), nil, &fakeProgress{})
+		require.NoError(t, err)
+		t.Cleanup(team.Close)
+
+		var result []string
+
+		team.SetDebugger(func(name string, _ []llm.Message, _ error) { result = append(result, name) })
+
+		call := llm.ToolCall{ID: "1", Name: "subagent", Arguments: map[string]any{"agent": webReaderName, "prompt": "Ferrari FY2025 revenue"}}
+		// when
+		_, err = toolBox.Execute(t.Context(), call)
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, []string{webReaderName}, result)
+	})
+
+	t.Run("does nothing when no subagent is enabled", func(t *testing.T) {
+		// given
+		team, err := Start(t.Context(), tools.NewToolBox(), newConfig(false, false), nil, &fakeProgress{})
+		require.NoError(t, err)
+		// when
+		set := func() { team.SetDebugger(func(string, []llm.Message, error) {}) }
+		// then
+		assert.NotPanics(t, set)
 	})
 }
 

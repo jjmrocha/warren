@@ -6,7 +6,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-const sessionID = "4th2w29y76ozr1zthqah9dbnm"
+const (
+	sessionID  = "4th2w29y76ozr1zthqah9dbnm"
+	resumeFlag = "-resume"
+	debugFlag  = "-debug"
+)
 
 func TestParse(t *testing.T) {
 	cases := map[string]struct {
@@ -14,9 +18,12 @@ func TestParse(t *testing.T) {
 		expected Args
 	}{
 		"nothing":                {args: nil, expected: Args{}},
-		"resume":                 {args: []string{"-resume", sessionID}, expected: Args{SessionID: sessionID}},
+		"resume":                 {args: []string{resumeFlag, sessionID}, expected: Args{SessionID: sessionID}},
 		"resume with equals":     {args: []string{"-resume=" + sessionID}, expected: Args{SessionID: sessionID}},
 		"resume with two dashes": {args: []string{"--resume", sessionID}, expected: Args{SessionID: sessionID}},
+		"debug":                  {args: []string{debugFlag}, expected: Args{Debug: true}},
+		"debug before resume":    {args: []string{debugFlag, resumeFlag, sessionID}, expected: Args{SessionID: sessionID, Debug: true}},
+		"debug after resume":     {args: []string{resumeFlag, sessionID, debugFlag}, expected: Args{SessionID: sessionID, Debug: true}},
 	}
 
 	for name, tc := range cases {
