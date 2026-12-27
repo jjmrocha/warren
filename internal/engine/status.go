@@ -1,13 +1,17 @@
 package engine
 
 import (
+	"path/filepath"
+
 	"github.com/jjmrocha/ai-chat/chat"
 	"github.com/jjmrocha/warren/internal/routing"
 )
 
-func statusFormatter(levels routing.Levels) chat.StatusFormatter {
+func statusFormatter(folder string, levels routing.Levels) chat.StatusFormatter {
+	name := filepath.Base(folder)
+
 	return func(info chat.StatusInfo) string {
-		line := levels.ContextUse(info.Tokens)
+		line := name + " · " + levels.ContextUse(info.Tokens)
 		if info.Subagents != "" {
 			line += " · " + info.Subagents
 		}

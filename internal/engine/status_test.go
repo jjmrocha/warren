@@ -24,8 +24,8 @@ func TestStatusFormatter(t *testing.T) {
 		info     chat.StatusInfo
 		expected string
 	}{
-		{name: "shows the context use and not the model", info: chat.StatusInfo{Model: "glm-air", Tokens: 50_000}, expected: "ctx: 25%"},
-		{name: "ends with the running subagents", info: chat.StatusInfo{Tokens: 50_000, Subagents: "sub-agents: 2"}, expected: "ctx: 25% · sub-agents: 2"},
+		{name: "shows the folder name and the context use, and not the model", info: chat.StatusInfo{Model: "glm-air", Tokens: 50_000}, expected: "nestle · ctx: 25%"},
+		{name: "ends with the running subagents", info: chat.StatusInfo{Tokens: 50_000, Subagents: "sub-agents: 2 (90.12K tokens)"}, expected: "nestle · ctx: 25% · sub-agents: 2 (90.12K tokens)"},
 	}
 
 	for _, testCase := range testCases {
@@ -34,7 +34,7 @@ func TestStatusFormatter(t *testing.T) {
 			levels, err := routing.NewLevels(t.Context(), contextWindow(200_000), config.Models{})
 			require.NoError(t, err)
 			// when
-			result := statusFormatter(levels)(testCase.info)
+			result := statusFormatter("/research/nestle", levels)(testCase.info)
 			// then
 			assert.Equal(t, testCase.expected, result)
 		})

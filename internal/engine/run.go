@@ -123,7 +123,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	// Initialize the chat
 	options := append(buildCommands(mng, skills, ag),
 		team.ChatOption(),
-		chat.WithStatusFormatter(statusFormatter(levels)),
+		chat.WithStatusFormatter(statusFormatter(folder, levels)),
 		chat.WithTelemetryFormatter(telemetryFormatter),
 	)
 	chatAgent := chat.New("WARREN", ag, options...)

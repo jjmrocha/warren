@@ -224,6 +224,20 @@ warren's file tools can only reach the folder you started it in.
 
 After `/clear` or `/compact`, warren loads its skill again before it continues.
 
+### The status line
+
+The line below the input shows where you are and how full the conversation is, for example:
+
+```
+nestle · ctx: 12% · sub-agents: 2 (90.12K tokens)
+```
+
+| Part | What it means |
+|---|---|
+| `nestle` | The folder you started warren in |
+| `ctx: 12%` | How much of the context window the conversation fills, measured against the largest window of your three models |
+| `sub-agents: 2 (90.12K tokens)` | The helper agents running now, and their tokens. Absent when both are turned off |
+
 ### Which model answers
 
 Before each message, the classifier picks a model and how much that model reasons. It answers
@@ -432,6 +446,7 @@ research it belongs to.
 | `llamacpp: sending request: … connection refused` | No llama.cpp server answers at `llm.base-url`. warren does not start one | Start your server, or correct `llm.base-url` |
 | `json: unknown field "effort"` | The file comes from an older warren, with `effort` in `llm` or in a `subagents` entry | Delete `effort` in every place |
 | `classifier provider is not openrouter, ollama or llamacpp` or `classifier: model is not set` | `warren.json` has no `classifier` section, or it is incomplete | Add the section from [Configure](#configure) |
+| No message, but every reply uses the standard model with `medium` effort | The classifier may be failing. warren then uses that model, and runs tool calls without a check | Check the `classifier` settings and its key in `warren.json`, and that its provider is available |
 | `llm.models.…: model is not set` | One of the three models is missing | Name it in `llm.models` |
 | `json: unknown field "model"` | The file comes from an older warren | In `llm`, delete `model` and write `models` as in [Configure](#configure). In `subagents`, delete `model` |
 | `model: … model not found` | The provider does not have one of the three models | Correct the name in `llm.models` |
