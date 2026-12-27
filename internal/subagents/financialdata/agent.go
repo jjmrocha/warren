@@ -20,9 +20,10 @@ const (
 
 var financeTools = packs.FinanceTools
 
-func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, agentConfig agent.Config) (closeFn func(), err error) {
+func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, agentConfig agent.Config, constraints []string, checkCall tools.Interceptor) (closeFn func(), err error) {
 	// Register tools
 	toolBox := tools.NewToolBox()
+	toolBox.SetInterceptor(checkCall)
 
 	financePack, err := financeTools(ctx, toolBox, packs.FinanceConfig{})
 	if err != nil {
@@ -48,7 +49,7 @@ func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM
 	financialDataConfig := subagent.Config{
 		Name:        name,
 		Description: description,
-		Prompt:      prompt.Build(prompt.Request{ToolInstructions: toolInstructions}),
+		Prompt:      prompt.Build(prompt.Request{ToolInstructions: toolInstructions, Constraints: constraints}),
 		LLM:         llmClient,
 		Agent:       agentConfig,
 		ToolBox:     toolBox,

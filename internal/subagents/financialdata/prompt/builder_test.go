@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jjmrocha/ai-toolkit/mcp"
+	"github.com/jjmrocha/warren/internal/guard"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -88,5 +89,18 @@ func TestBuild(t *testing.T) {
 		// then
 		assert.NotContains(t, result, "%!")
 		assert.NotContains(t, result, "%s")
+	})
+
+	t.Run("states the rules and the refusal of the guard", func(t *testing.T) {
+		// given
+		constraints := guard.SubagentConstraints("/research/nestle")
+		// when
+		result := Build(Request{Constraints: constraints})
+		// then
+		for _, rule := range constraints {
+			assert.Contains(t, result, "- "+rule)
+		}
+
+		assert.Contains(t, result, guard.ErrToolCallRejected.Error())
 	})
 }

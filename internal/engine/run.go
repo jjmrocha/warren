@@ -55,7 +55,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 
 	// Initialize the toolbox
 	toolBox := tools.NewToolBox()
-	toolBox.SetInterceptor(guardTools(guard.NewInterceptor(classifier, folder)))
+	toolBox.SetInterceptor(guardTools(guard.NewInterceptor(classifier, guard.Constraints(folder))))
 
 	// Initialize the MCP manager
 	mng := newMCPManager(toolBox, cfg)
@@ -87,9 +87,16 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	}
 
 	model, effort := levels.Default()
-	subagentConfig := agent.Config{Model: model, Effort: effort, Interceptor: routing.SubagentInterceptor(classifier, levels)}
+	subagentConstraints := guard.SubagentConstraints(folder)
 
-	team, err := subagents.Start(ctx, toolBox, cfg, llmClient, subagentConfig, waiting)
+	team, err := subagents.Start(ctx, toolBox, subagents.Config{
+		Subagents:   cfg.Subagents,
+		LLM:         llmClient,
+		Agent:       agent.Config{Model: model, Effort: effort, Interceptor: routing.SubagentInterceptor(classifier, levels)},
+		Constraints: subagentConstraints,
+		CheckCall:   guard.NewInterceptor(classifier, subagentConstraints),
+		Progress:    waiting,
+	})
 	if err != nil {
 		return fmt.Errorf("subagents: %w", err)
 	}

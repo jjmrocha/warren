@@ -18,6 +18,7 @@ func buildInstructions(r Request) string {
 
 	builder.WriteString(buildTools(r.ToolInstructions))
 	builder.WriteString(buildFetching())
+	builder.WriteString(buildBoundaries(r.Constraints))
 	builder.WriteString(buildAnswer())
 
 	builder.WriteString(instructionsEndTag)

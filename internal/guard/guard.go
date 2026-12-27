@@ -37,10 +37,10 @@ type Classifier interface {
 	Ask(ctx context.Context, req decision.Request) (*decision.Response, error)
 }
 
-func NewInterceptor(classifier Classifier, folder string) tools.Interceptor {
+func NewInterceptor(classifier Classifier, constraints []string) tools.Interceptor {
 	i := &interceptor{
 		classifier:  classifier,
-		constraints: Constraints(folder),
+		constraints: constraints,
 		safeTools:   make(map[string]bool),
 	}
 

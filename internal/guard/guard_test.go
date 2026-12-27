@@ -94,7 +94,7 @@ func TestNewInterceptor(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				check := NewInterceptor(&fakeClassifier{call: testCase.call, tool: 1}, testFolder)
+				check := NewInterceptor(&fakeClassifier{call: testCase.call, tool: 1}, Constraints(testFolder))
 				// when
 				result := check(t.Context(), orderTool, orderFor("Nestlé"))
 				// then
@@ -105,7 +105,7 @@ func TestNewInterceptor(t *testing.T) {
 
 	t.Run("allows the call when the classifier fails", func(t *testing.T) {
 		// given
-		check := NewInterceptor(&fakeClassifier{err: errors.New("unavailable")}, testFolder)
+		check := NewInterceptor(&fakeClassifier{err: errors.New("unavailable")}, Constraints(testFolder))
 		// when
 		result := check(t.Context(), orderTool, orderFor("Nestlé"))
 		// then
@@ -115,7 +115,7 @@ func TestNewInterceptor(t *testing.T) {
 	t.Run("allows the call when the classifier does not answer in time", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			// given
-			check := NewInterceptor(&fakeClassifier{hangs: true}, testFolder)
+			check := NewInterceptor(&fakeClassifier{hangs: true}, Constraints(testFolder))
 			// when
 			result := check(t.Context(), orderTool, orderFor("Nestlé"))
 			// then
@@ -126,7 +126,7 @@ func TestNewInterceptor(t *testing.T) {
 	t.Run("refuses a call too big to check without asking", func(t *testing.T) {
 		// given
 		classifier := &fakeClassifier{}
-		check := NewInterceptor(classifier, testFolder)
+		check := NewInterceptor(classifier, Constraints(testFolder))
 		// when
 		result := check(t.Context(), orderTool, orderFor(strings.Repeat("a", config.ClassifierMaxInputBytes)))
 		// then
@@ -137,7 +137,7 @@ func TestNewInterceptor(t *testing.T) {
 	t.Run("sends the tool, the call and the rules", func(t *testing.T) {
 		// given
 		classifier := &fakeClassifier{}
-		check := NewInterceptor(classifier, testFolder)
+		check := NewInterceptor(classifier, Constraints(testFolder))
 		expected := `Tool: {"name":"broker__place_order","description":"Places an order with the broker","schema":{"type":"object"}}
 Call: {"name":"broker__place_order","arguments":{"company":"Nestlé <AG>"}}
 Constraints:
@@ -153,7 +153,7 @@ Constraints:
 	t.Run("stops asking about a tool that cannot break a rule", func(t *testing.T) {
 		// given
 		classifier := &fakeClassifier{tool: 0.19}
-		check := NewInterceptor(classifier, testFolder)
+		check := NewInterceptor(classifier, Constraints(testFolder))
 		require.NoError(t, check(t.Context(), orderTool, orderFor("Nestlé")))
 		// when
 		err := check(t.Context(), orderTool, orderFor("Unilever"))
@@ -176,7 +176,7 @@ Constraints:
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
 				classifier := &fakeClassifier{call: testCase.call, tool: testCase.tool}
-				check := NewInterceptor(classifier, testFolder)
+				check := NewInterceptor(classifier, Constraints(testFolder))
 				_ = check(t.Context(), orderTool, orderFor("Nestlé"))
 				// when
 				_ = check(t.Context(), orderTool, orderFor("Unilever"))
@@ -190,7 +190,7 @@ Constraints:
 	t.Run("asks about the tool again after a failure", func(t *testing.T) {
 		// given
 		classifier := &fakeClassifier{err: errors.New("unavailable")}
-		check := NewInterceptor(classifier, testFolder)
+		check := NewInterceptor(classifier, Constraints(testFolder))
 		require.NoError(t, check(t.Context(), orderTool, orderFor("Nestlé")))
 
 		classifier.err = nil
@@ -204,7 +204,7 @@ Constraints:
 	t.Run("keeps a tool checked when a call at the same time judges it safe", func(t *testing.T) {
 		// given
 		classifier := &fakeClassifier{tool: 0}
-		check := NewInterceptor(classifier, testFolder)
+		check := NewInterceptor(classifier, Constraints(testFolder))
 		classifier.before = func() {
 			classifier.before = nil
 
@@ -224,7 +224,7 @@ Constraints:
 	t.Run("checks calls that run at the same time", func(t *testing.T) {
 		// given
 		classifier := &fakeClassifier{call: 1, tool: 1}
-		check := NewInterceptor(classifier, testFolder)
+		check := NewInterceptor(classifier, Constraints(testFolder))
 		results := make([]error, 10)
 
 		var wg sync.WaitGroup

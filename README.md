@@ -394,21 +394,24 @@ warren itself cannot change that file. Its file tools can read `warren.json` and
 but they refuse to write, edit or delete either. A web page that tries to talk the model into
 changing what warren runs gets nowhere.
 
-The classifier also checks each tool call of the main agent against three rules before the call
-runs:
+The classifier also checks tool calls against these rules before they run:
 
 - Files change only in the folder you started warren in.
 - Nothing remote changes: no orders or trades, payments, messages, posts or uploads.
 - Secrets, such as keys, passwords and `.env` files, are not read or sent anywhere.
+- The helper agents open only public web addresses, never a file or an address on your computer or
+  your local network.
 
-warren refuses a call that the classifier judges at least 80% likely to break a rule, and tells
-you. Three things to know:
+warren refuses a call that the classifier judges at least 80% likely to break a rule. A refused
+helper agent carries on with the rest of its task and says in its answer what was refused. Four
+things to know:
 
 - **If the classifier fails or takes more than five seconds, the call runs without a check.** Do
   not use this check as your only protection, and add only data servers that you trust.
+- The check looks at the call, not at what comes back. A web page can still hold misleading text.
 - warren's own file tools are not sent to the classifier, because they cannot leave the folder.
-  The searches and pages of the helper agents are not checked either.
-- The other tool calls, with their arguments, are sent to the classifier's provider. When the
+- The other tool calls, with their arguments, are sent to the classifier's provider. That includes
+  the searches, page addresses and tickers of the helper agents. When the
   classifier finds that no call to a tool can break a rule, warren stops checking that tool until
   you restart.
 

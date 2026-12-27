@@ -8,6 +8,7 @@ import (
 
 type Request struct {
 	ToolInstructions []mcp.Instruction
+	Constraints      []string
 }
 
 func Build(r Request) string {

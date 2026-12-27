@@ -29,6 +29,10 @@ const (
 	financeManual   = "Quotes may be delayed."
 )
 
+var testConstraints = []string{"The agent must not read secrets."}
+
+func allowCall(context.Context, llm.Tool, llm.ToolCall) error { return nil }
+
 var testAgentConfig = agent.Config{Model: "test", Effort: llm.EffortLow}
 
 type chatMessage struct {
@@ -65,6 +69,7 @@ type modelServer struct {
 	mu       sync.Mutex
 	requests []chatRequest
 	url      string
+	replies  []string
 }
 
 func (s *modelServer) record(request chatRequest) {
@@ -72,6 +77,20 @@ func (s *modelServer) record(request chatRequest) {
 	defer s.mu.Unlock()
 
 	s.requests = append(s.requests, request)
+}
+
+func (s *modelServer) nextReply() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if len(s.replies) == 0 {
+		return answerReply
+	}
+
+	reply := s.replies[0]
+	s.replies = s.replies[1:]
+
+	return reply
 }
 
 func (s *modelServer) firstRequest(t *testing.T) chatRequest {
@@ -103,7 +122,7 @@ func newModelServer(t *testing.T) *modelServer {
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		recorder.record(request)
 
-		_, _ = io.WriteString(w, answerReply)
+		_, _ = io.WriteString(w, recorder.nextReply())
 	}))
 	t.Cleanup(server.Close)
 
@@ -114,6 +133,7 @@ func newModelServer(t *testing.T) *modelServer {
 
 type fakePack struct {
 	closed bool
+	calls  int
 }
 
 func (p *fakePack) Close() error {
@@ -138,7 +158,11 @@ func fakeFinanceTools(t *testing.T, err error) *fakePack {
 		}
 
 		tool := llm.Tool{Name: testFinanceTool, Description: testFinanceTool}
-		if addErr := m.Add(tool, func(context.Context, map[string]any) (string, error) { return "", nil }); addErr != nil {
+		if addErr := m.Add(tool, func(context.Context, map[string]any) (string, error) {
+			pack.calls++
+
+			return "", nil
+		}); addErr != nil {
 			return nil, addErr
 		}
 
@@ -165,7 +189,7 @@ func TestRegister(t *testing.T) {
 		manager := subagent.NewManager()
 		expected := []subagent.Info{{Name: "financial-data", Description: description}}
 		// when
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -178,7 +202,7 @@ func TestRegister(t *testing.T) {
 		fakeFinanceTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 		// when
@@ -195,12 +219,13 @@ func TestRegister(t *testing.T) {
 		fakeFinanceTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 
 		expected := prompt.Build(prompt.Request{
 			ToolInstructions: []mcp.Instruction{{Name: "yfinance", Text: financeManual}},
+			Constraints:      testConstraints,
 		})
 		// when
 		_, err = manager.Run(context.Background(), "financial-data", "ASML.AS income statement, FY2023 to FY2025")
@@ -215,7 +240,7 @@ func TestRegister(t *testing.T) {
 		finance := fakeFinanceTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		require.NoError(t, err)
 		// when
 		closeFn()
@@ -230,10 +255,32 @@ func TestRegister(t *testing.T) {
 		fakeFinanceTools(t, failure)
 		manager := subagent.NewManager()
 		// when
-		_, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		_, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "finance tools: ")
 		assert.Empty(t, manager.Agents())
+	})
+
+	t.Run("does not run a tool call that the check refuses", func(t *testing.T) {
+		// given
+		server := newModelServer(t)
+		server.replies = []string{`{"message":{"content":"","tool_calls":[{"function":{"name":"` + testFinanceTool + `","arguments":{}}}]},"done":true}`}
+		pack := fakeFinanceTools(t, nil)
+		manager := subagent.NewManager()
+		refuse := func(context.Context, llm.Tool, llm.ToolCall) error { return errors.New("rejected by the check") }
+
+		closeFn, err := Register(t.Context(), manager, newLLM(t, server), testAgentConfig, testConstraints, refuse)
+		require.NoError(t, err)
+		t.Cleanup(closeFn)
+		// when
+		_, err = manager.Run(t.Context(), "financial-data", "Ferrari FY2025 revenue")
+		// then
+		require.NoError(t, err)
+		assert.Zero(t, pack.calls)
+		require.Len(t, server.requests, 2)
+
+		messages := server.requests[1].Messages
+		assert.Contains(t, messages[len(messages)-1].Content, "rejected by the check")
 	})
 }

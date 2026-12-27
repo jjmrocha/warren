@@ -33,7 +33,16 @@ type Progress interface {
 	SetText(text string)
 }
 
-func Start(ctx context.Context, toolBox *tools.ToolBox, cfg *config.Config, llmClient *llm.LLM, agentConfig agent.Config, progress Progress) (*Team, error) {
+type Config struct {
+	Subagents   config.Subagents
+	LLM         *llm.LLM
+	Agent       agent.Config
+	Constraints []string
+	CheckCall   tools.Interceptor
+	Progress    Progress
+}
+
+func Start(ctx context.Context, toolBox *tools.ToolBox, cfg Config) (*Team, error) {
 	team := &Team{}
 
 	if !cfg.Subagents.WebReader.Enabled && !cfg.Subagents.FinancialData.Enabled {
@@ -43,9 +52,9 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, cfg *config.Config, llmC
 	manager := subagent.NewManager()
 
 	if cfg.Subagents.WebReader.Enabled {
-		progress.SetText("Starting subagent web-reader…")
+		cfg.Progress.SetText("Starting subagent web-reader…")
 
-		closeWebReader, err := registerWebReader(ctx, manager, llmClient, agentConfig)
+		closeWebReader, err := registerWebReader(ctx, manager, cfg.LLM, cfg.Agent, cfg.Constraints, cfg.CheckCall)
 		if err != nil {
 			return nil, fmt.Errorf("web-reader: %w", err)
 		}
@@ -54,9 +63,9 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, cfg *config.Config, llmC
 	}
 
 	if cfg.Subagents.FinancialData.Enabled {
-		progress.SetText("Starting subagent financial-data…")
+		cfg.Progress.SetText("Starting subagent financial-data…")
 
-		closeFinancialData, err := registerFinancialData(ctx, manager, llmClient, agentConfig)
+		closeFinancialData, err := registerFinancialData(ctx, manager, cfg.LLM, cfg.Agent, cfg.Constraints, cfg.CheckCall)
 		if err != nil {
 			team.Close()
 			return nil, fmt.Errorf("financial-data: %w", err)

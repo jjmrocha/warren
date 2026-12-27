@@ -31,6 +31,10 @@ const (
 	webManual   = "Search before you fetch."
 )
 
+var testConstraints = []string{"The agent must not read secrets."}
+
+func allowCall(context.Context, llm.Tool, llm.ToolCall) error { return nil }
+
 var testAgentConfig = agent.Config{Model: "test", Effort: llm.EffortLow}
 
 type chatMessage struct {
@@ -68,6 +72,7 @@ type modelServer struct {
 	mu       sync.Mutex
 	requests []chatRequest
 	url      string
+	replies  []string
 	onChat   func()
 }
 
@@ -76,6 +81,20 @@ func (s *modelServer) record(request chatRequest) {
 	defer s.mu.Unlock()
 
 	s.requests = append(s.requests, request)
+}
+
+func (s *modelServer) nextReply() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if len(s.replies) == 0 {
+		return answerReply
+	}
+
+	reply := s.replies[0]
+	s.replies = s.replies[1:]
+
+	return reply
 }
 
 func (s *modelServer) firstRequest(t *testing.T) chatRequest {
@@ -108,7 +127,7 @@ func newModelServer(t *testing.T) *modelServer {
 		recorder.record(request)
 		recorder.onChat()
 
-		_, _ = io.WriteString(w, answerReply)
+		_, _ = io.WriteString(w, recorder.nextReply())
 	}))
 	t.Cleanup(server.Close)
 
@@ -119,6 +138,7 @@ func newModelServer(t *testing.T) *modelServer {
 
 type fakePack struct {
 	closed bool
+	calls  int
 }
 
 func (p *fakePack) Close() error {
@@ -143,7 +163,11 @@ func fakeWebTools(t *testing.T, err error) *fakePack {
 		}
 
 		tool := llm.Tool{Name: testWebTool, Description: testWebTool}
-		if addErr := m.Add(tool, func(context.Context, map[string]any) (string, error) { return "", nil }); addErr != nil {
+		if addErr := m.Add(tool, func(context.Context, map[string]any) (string, error) {
+			pack.calls++
+
+			return "", nil
+		}); addErr != nil {
 			return nil, addErr
 		}
 
@@ -170,7 +194,7 @@ func TestRegister(t *testing.T) {
 		manager := subagent.NewManager()
 		expected := []subagent.Info{{Name: "web-reader", Description: description}}
 		// when
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -183,7 +207,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 		// when
@@ -200,12 +224,13 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 
 		expected := prompt.Build(prompt.Request{
 			ToolInstructions: []mcp.Instruction{{Name: "donsetch", Text: webManual}},
+			Constraints:      testConstraints,
 		})
 		// when
 		_, err = manager.Run(context.Background(), "web-reader", "Ferrari FY2025 revenue")
@@ -220,7 +245,7 @@ func TestRegister(t *testing.T) {
 		web := fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		require.NoError(t, err)
 		// when
 		closeFn()
@@ -235,7 +260,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, failure)
 		manager := subagent.NewManager()
 		// when
-		_, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
+		_, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "web tools: ")
@@ -260,7 +285,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(ctx, manager, newLLM(t, server), testAgentConfig)
+		closeFn, err := Register(ctx, manager, newLLM(t, server), testAgentConfig, testConstraints, allowCall)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 
@@ -288,7 +313,7 @@ func TestRegister(t *testing.T) {
 			return agent.Interception{Model: "model for " + task}
 		}}
 
-		closeFn, err := Register(t.Context(), manager, newLLM(t, server), agentConfig)
+		closeFn, err := Register(t.Context(), manager, newLLM(t, server), agentConfig, testConstraints, allowCall)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 		// when
@@ -300,5 +325,27 @@ func TestRegister(t *testing.T) {
 
 		result := fn.Map(server.requests, func(request chatRequest) string { return request.Model })
 		assert.Equal(t, []string{"model for Ferrari", "model for Nestlé"}, result)
+	})
+
+	t.Run("does not run a tool call that the check refuses", func(t *testing.T) {
+		// given
+		server := newModelServer(t)
+		server.replies = []string{`{"message":{"content":"","tool_calls":[{"function":{"name":"` + testWebTool + `","arguments":{}}}]},"done":true}`}
+		pack := fakeWebTools(t, nil)
+		manager := subagent.NewManager()
+		refuse := func(context.Context, llm.Tool, llm.ToolCall) error { return errors.New("rejected by the check") }
+
+		closeFn, err := Register(t.Context(), manager, newLLM(t, server), testAgentConfig, testConstraints, refuse)
+		require.NoError(t, err)
+		t.Cleanup(closeFn)
+		// when
+		_, err = manager.Run(t.Context(), "web-reader", "Ferrari FY2025 revenue")
+		// then
+		require.NoError(t, err)
+		assert.Zero(t, pack.calls)
+		require.Len(t, server.requests, 2)
+
+		messages := server.requests[1].Messages
+		assert.Contains(t, messages[len(messages)-1].Content, "rejected by the check")
 	})
 }
