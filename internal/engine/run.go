@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/jjmrocha/ai-chat/chat"
 	"github.com/jjmrocha/ai-chat/ui"
@@ -12,6 +13,7 @@ import (
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/tools"
 	"github.com/jjmrocha/warren/internal/config"
+	"github.com/jjmrocha/warren/internal/guard"
 	"github.com/jjmrocha/warren/internal/prompt"
 	"github.com/jjmrocha/warren/internal/routing"
 	"github.com/jjmrocha/warren/internal/session"
@@ -46,9 +48,14 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		}
 	}
 
+	folder, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+
 	// Initialize the toolbox
 	toolBox := tools.NewToolBox()
-	toolBox.SetInterceptor(guardFiles)
+	toolBox.SetInterceptor(guardTools(guard.NewInterceptor(classifier, folder)))
 
 	// Initialize the MCP manager
 	mng := newMCPManager(toolBox, cfg)
@@ -116,6 +123,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 
 	// Build prompt
 	systemPrompt := prompt.Build(prompt.Request{
+		Folder:            folder,
 		ToolInstructions:  toolInstructions(toolPacks, mng),
 		WithWebReader:     cfg.Subagents.WebReader.Enabled,
 		WithFinancialData: cfg.Subagents.FinancialData.Enabled,

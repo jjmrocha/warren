@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jjmrocha/ai-toolkit/mcp"
+	"github.com/jjmrocha/warren/internal/guard"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -184,5 +185,19 @@ func TestBuild(t *testing.T) {
 				assert.Contains(t, result, "never a precondition")
 			})
 		}
+	})
+
+	t.Run("states the rules and the refusals of the guard", func(t *testing.T) {
+		// given
+		const folder = "/research/nestle"
+		// when
+		result := Build(Request{Folder: folder})
+		// then
+		for _, rule := range guard.Constraints(folder) {
+			assert.Contains(t, result, "- "+rule)
+		}
+
+		assert.Contains(t, result, guard.ErrToolCallRejected.Error())
+		assert.Contains(t, result, guard.ErrToolCallTooLarge.Error())
 	})
 }

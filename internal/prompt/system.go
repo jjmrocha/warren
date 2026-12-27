@@ -24,6 +24,7 @@ func buildInstructions(r Request) string {
 	builder.WriteString(buildSkills())
 	builder.WriteString(buildTools(r.ToolInstructions))
 	builder.WriteString(buildFiles())
+	builder.WriteString(buildBoundaries(r.Folder))
 	builder.WriteString(buildWorkingWithUser())
 
 	builder.WriteString(instructionsEndTag)

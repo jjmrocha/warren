@@ -394,6 +394,24 @@ warren itself cannot change that file. Its file tools can read `warren.json` and
 but they refuse to write, edit or delete either. A web page that tries to talk the model into
 changing what warren runs gets nowhere.
 
+The classifier also checks each tool call of the main agent against three rules before the call
+runs:
+
+- Files change only in the folder you started warren in.
+- Nothing remote changes: no orders or trades, payments, messages, posts or uploads.
+- Secrets, such as keys, passwords and `.env` files, are not read or sent anywhere.
+
+warren refuses a call that the classifier judges at least 80% likely to break a rule, and tells
+you. Three things to know:
+
+- **If the classifier fails or takes more than five seconds, the call runs without a check.** Do
+  not use this check as your only protection, and add only data servers that you trust.
+- warren's own file tools are not sent to the classifier, because they cannot leave the folder.
+  The searches and pages of the helper agents are not checked either.
+- The other tool calls, with their arguments, are sent to the classifier's provider. When the
+  classifier finds that no call to a tool can break a rule, warren stops checking that tool until
+  you restart.
+
 Your key is never written to `warren.json`, so the file is safe to keep alongside the
 research it belongs to.
 
@@ -403,6 +421,7 @@ research it belongs to.
 |---|---|---|
 | `subagents: web-reader: web tools: error starting mcp donsetch: exec: "npx": executable file not found in $PATH` | The web-reader cannot start its web tools | Install [Node.js](https://nodejs.org), which brings `npx`, or set `subagents.web-reader.enabled` to `false` |
 | `subagents: financial-data: finance tools: error starting mcp yfinance: exec: "uvx": executable file not found in $PATH` | The financial-data agent cannot start its Yahoo Finance server | Install [`uv`](https://github.com/astral-sh/uv), which brings `uvx`, or set `subagents.financial-data.enabled` to `false` |
+| `rejected by warren: the call breaks the session rules` | The classifier judged that a tool call breaks one of the rules in [Safety](#safety) | Read what warren wanted to do. If the refusal is wrong, do that step yourself or ask in another way |
 | `skill folder not found: …` | A skill is missing from `~/.claude/skills` | Install it (step 2 above). Every missing skill is listed at once |
 | `api key variable is not set` | `api-key-env` names a variable with no value | `export` it, or point `api-key-env` at the one you use |
 | `no answer to read` | Setup ran with nothing to read, for example through a pipe, a redirect, or Ctrl-D at a question | Run warren in a terminal and answer the questions. Nothing was written; the next run asks again |

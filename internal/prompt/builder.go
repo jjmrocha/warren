@@ -7,6 +7,7 @@ import (
 )
 
 type Request struct {
+	Folder            string
 	ToolInstructions  []mcp.Instruction
 	WithWebReader     bool
 	WithFinancialData bool
