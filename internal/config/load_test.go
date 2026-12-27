@@ -22,7 +22,6 @@ const (
 	testSimpleModel     = "qwen/qwen4-mini"
 	testComplexModel    = "deepseek/deepseek-v4-pro"
 	testClassifierModel = "typesafe/jev-1.13"
-	testSubagentModel   = "deepseek/deepseek-v4-flash"
 )
 
 func validConfig() string {
@@ -47,8 +46,8 @@ func validConfig() string {
   },
   "mcps-on": ["yfinance-mcp"],
   "subagents": {
-    "web-reader": {"model": "` + testSubagentModel + `", "effort": "low", "enabled": true},
-    "financial-data": {"model": "` + testSubagentModel + `", "effort": "off", "enabled": false}
+    "web-reader": {"enabled": true},
+    "financial-data": {"enabled": false}
   }
 }`
 }
@@ -92,8 +91,8 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, []string{"removing-ai-tells"}, result.Skills)
 		assert.Equal(t, []string{"yfinance-mcp"}, result.MCPsOn)
 		expected := Subagents{
-			WebReader:     Subagent{Model: testSubagentModel, Effort: "low", Enabled: true},
-			FinancialData: Subagent{Model: testSubagentModel, Effort: "off", Enabled: false},
+			WebReader:     Subagent{Enabled: true},
+			FinancialData: Subagent{Enabled: false},
 		}
 		assert.Equal(t, expected, result.Subagents)
 	})
@@ -116,6 +115,7 @@ func TestLoad(t *testing.T) {
 			{name: "unknown key", content: `{"harness": "claude"}`},
 			{name: "misspelled section", content: `{"mcp": {}}`},
 			{name: "an effort in the llm section", content: configWith(`"llm": {"provider": "ollama", "models": ` + sameModel("qwen3") + `, "effort": "medium"}`)},
+			{name: "a model in a subagent entry", content: configWith(`"subagents": {"web-reader": {"model": "qwen3", "enabled": true}}`)},
 			{name: "one model and a list", content: configWith(`"llm": {"provider": "ollama", "model": "qwen3", "models": ["qwen3"]}`)},
 		}
 
@@ -198,36 +198,6 @@ func TestLoad(t *testing.T) {
 				content:  configWith(`"mcps": {"yfinance-mcp": {"args": ["yfmcp@latest"]}}`),
 				expected: ErrMissingMCPCommand,
 			},
-			{
-				name:     "web-reader effort",
-				content:  configWith(`"subagents": {"web-reader": {"model": "m", "effort": "extreme", "enabled": true}, "financial-data": {"model": "m", "effort": "medium"}}`),
-				expected: ErrInvalidEffort,
-			},
-			{
-				name:     "web-reader model",
-				content:  configWith(`"subagents": {"web-reader": {"model": "", "effort": "medium", "enabled": true}, "financial-data": {"model": "m", "effort": "medium"}}`),
-				expected: ErrMissingModel,
-			},
-			{
-				name:     "disabled web-reader without a model",
-				content:  configWith(`"subagents": {"web-reader": {"effort": "medium", "enabled": false}, "financial-data": {"model": "m", "effort": "medium"}}`),
-				expected: ErrMissingModel,
-			},
-			{
-				name:     "financial-data effort",
-				content:  configWith(`"subagents": {"web-reader": {"model": "m", "effort": "medium", "enabled": true}, "financial-data": {"model": "m", "effort": "extreme", "enabled": true}}`),
-				expected: ErrInvalidEffort,
-			},
-			{
-				name:     "financial-data model",
-				content:  configWith(`"subagents": {"web-reader": {"model": "m", "effort": "medium", "enabled": true}, "financial-data": {"model": "", "effort": "medium", "enabled": true}}`),
-				expected: ErrMissingModel,
-			},
-			{
-				name:     "disabled financial-data without a model",
-				content:  configWith(`"subagents": {"web-reader": {"model": "m", "effort": "medium", "enabled": true}, "financial-data": {"effort": "medium", "enabled": false}}`),
-				expected: ErrMissingModel,
-			},
 		}
 
 		for _, testCase := range testCases {
@@ -270,22 +240,15 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
-	t.Run("requires the subagents section", func(t *testing.T) {
+	t.Run("turns both subagents off when the section is missing", func(t *testing.T) {
 		// given
-		t.Setenv(testKeyEnv, testKey)
-
-		dir := workDir(t)
-		content := `{"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel("m") + `}}`
-		writeConfig(t, dir, content)
+		content := `{"llm": {"provider": "ollama", "models": ` + sameModel("qwen3") + `}, "classifier": {"provider": "ollama", "model": "nimble"}}`
+		writeConfig(t, workDir(t), content)
 		// when
-		_, err := Load()
+		result, err := Load()
 		// then
-		require.ErrorIs(t, err, ErrMissingModel)
-		assert.ErrorIs(t, err, ErrInvalidEffort)
-		assert.Contains(t, err.Error(), "subagents.web-reader: model is not set")
-		assert.Contains(t, err.Error(), "subagents.web-reader: effort is not off, low, medium or max")
-		assert.Contains(t, err.Error(), "subagents.financial-data: model is not set")
-		assert.Contains(t, err.Error(), "subagents.financial-data: effort is not off, low, medium or max")
+		require.NoError(t, err)
+		assert.Equal(t, Subagents{}, result.Subagents)
 	})
 
 	t.Run("requires the classifier section", func(t *testing.T) {

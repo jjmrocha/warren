@@ -20,7 +20,7 @@ const (
 
 var financeTools = packs.FinanceTools
 
-func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, model string, effort llm.Effort) (closeFn func(), err error) {
+func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, agentConfig agent.Config) (closeFn func(), err error) {
 	// Register tools
 	toolBox := tools.NewToolBox()
 
@@ -36,13 +36,6 @@ func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM
 			_ = financePack.Close()
 		}
 	}()
-
-	// Initialize the agent
-	agentConfig := agent.Config{Model: model, Effort: effort}
-
-	if _, err = llmClient.ModelInfo(ctx, model); err != nil {
-		return nil, fmt.Errorf("model: %w", err)
-	}
 
 	// Build prompt
 	var toolInstructions []mcp.Instruction

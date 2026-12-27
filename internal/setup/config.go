@@ -102,16 +102,8 @@ func renderConfig(given answers) ([]byte, error) {
 		MCPs:   map[string]config.MCP{},
 		MCPsOn: []string{},
 		Subagents: config.Subagents{
-			WebReader: config.Subagent{
-				Model:   given.models.Standard,
-				Effort:  string(llm.EffortMedium),
-				Enabled: true,
-			},
-			FinancialData: config.Subagent{
-				Model:   given.models.Standard,
-				Effort:  string(llm.EffortMedium),
-				Enabled: true,
-			},
+			WebReader:     config.Subagent{Enabled: true},
+			FinancialData: config.Subagent{Enabled: true},
 		},
 	}
 

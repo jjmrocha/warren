@@ -79,7 +79,10 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		return fmt.Errorf("date tools: %w", err)
 	}
 
-	team, err := subagents.Start(ctx, toolBox, cfg, llmClient, waiting)
+	model, effort := levels.Default()
+	subagentConfig := agent.Config{Model: model, Effort: effort, Interceptor: routing.SubagentInterceptor(classifier, levels)}
+
+	team, err := subagents.Start(ctx, toolBox, cfg, llmClient, subagentConfig, waiting)
 	if err != nil {
 		return fmt.Errorf("subagents: %w", err)
 	}
@@ -87,8 +90,6 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	defer team.Close()
 
 	// Initialize the agent
-	model, effort := levels.Default()
-
 	ag, err := agent.New(ctx, agent.Config{Model: model, Effort: effort, Interceptor: routing.Interceptor(classifier, levels)}, llmClient)
 	if err != nil {
 		return fmt.Errorf("agent: %w", err)

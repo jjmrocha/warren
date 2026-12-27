@@ -104,7 +104,7 @@ func (f *fakeClassifier) levelOptions(t *testing.T) []string {
 	return options
 }
 
-func newInterceptor(t *testing.T, classifier Classifier, infos modelInfos) agent.Interceptor {
+func messageInterceptor(t *testing.T, classifier Classifier, infos modelInfos) agent.Interceptor {
 	t.Helper()
 
 	levels, err := NewLevels(t.Context(), infos, testModels)
@@ -140,7 +140,7 @@ func TestInterceptor(t *testing.T) {
 			t.Run(testCase.level, func(t *testing.T) {
 				// given
 				classifier := &fakeClassifier{level: testCase.level, effort: string(llm.EffortLow)}
-				intercept := newInterceptor(t, classifier, sameWindows())
+				intercept := messageInterceptor(t, classifier, sameWindows())
 				expected := agent.Interception{Model: testCase.expected, Effort: llm.EffortLow}
 				// when
 				result := intercept(t.Context(), nil, testRequest)
@@ -170,7 +170,7 @@ func TestInterceptor(t *testing.T) {
 				infos[testModels.Complex].Capabilities.Efforts = testCase.accepted
 				classifier := &fakeClassifier{level: complexLevel, effort: string(testCase.chosen)}
 				// when
-				result := newInterceptor(t, classifier, infos)(t.Context(), nil, testRequest)
+				result := messageInterceptor(t, classifier, infos)(t.Context(), nil, testRequest)
 				// then
 				assert.Equal(t, testCase.expected, result.Effort)
 			})
@@ -191,7 +191,7 @@ func TestInterceptor(t *testing.T) {
 				// given
 				expected := agent.Interception{Model: testModels.Standard, Effort: llm.EffortMedium}
 				// when
-				result := newInterceptor(t, testCase.classifier, sameWindows())(t.Context(), nil, testRequest)
+				result := messageInterceptor(t, testCase.classifier, sameWindows())(t.Context(), nil, testRequest)
 				// then
 				assert.Equal(t, expected, result)
 			})
@@ -201,7 +201,7 @@ func TestInterceptor(t *testing.T) {
 	t.Run("stops waiting for a classifier that does not answer", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			// given
-			intercept := newInterceptor(t, &fakeClassifier{hangs: true}, sameWindows())
+			intercept := messageInterceptor(t, &fakeClassifier{hangs: true}, sameWindows())
 			expected := agent.Interception{Model: testModels.Standard, Effort: llm.EffortMedium}
 			// when
 			result := intercept(t.Context(), nil, testRequest)
@@ -215,7 +215,7 @@ func TestInterceptor(t *testing.T) {
 		classifier := &fakeClassifier{level: complexLevel, effort: string(llm.EffortMax)}
 		expected := agent.Interception{Model: testModels.Standard, Effort: llm.EffortMedium}
 		// when
-		result := newInterceptor(t, classifier, sameWindows())(t.Context(), nil, strings.Repeat("a", config.ClassifierMaxInputBytes))
+		result := messageInterceptor(t, classifier, sameWindows())(t.Context(), nil, strings.Repeat("a", config.ClassifierMaxInputBytes))
 		// then
 		assert.Equal(t, expected, result)
 		assert.Empty(t, classifier.requests)
@@ -238,7 +238,7 @@ func TestInterceptor(t *testing.T) {
 				// given
 				classifier := &fakeClassifier{level: standardLevel, effort: string(llm.EffortMedium)}
 				// when
-				newInterceptor(t, classifier, sameWindows())(t.Context(), testCase.history, testCase.message)
+				messageInterceptor(t, classifier, sameWindows())(t.Context(), testCase.history, testCase.message)
 				// then
 				assert.Equal(t, testCase.expected, classifier.onlyRequest(t).State)
 			})
@@ -250,7 +250,7 @@ func TestInterceptor(t *testing.T) {
 		classifier := &fakeClassifier{level: standardLevel, effort: string(llm.EffortMedium)}
 		reply := strings.Repeat("é", config.ClassifierMaxInputBytes) + "Shall I value it?"
 		// when
-		newInterceptor(t, classifier, sameWindows())(t.Context(), conversation(reply, 10), "yes")
+		messageInterceptor(t, classifier, sameWindows())(t.Context(), conversation(reply, 10), "yes")
 		// then
 		result := classifier.onlyRequest(t).State
 		assert.LessOrEqual(t, len(result), config.ClassifierMaxInputBytes)
@@ -278,7 +278,7 @@ func TestInterceptor(t *testing.T) {
 				// given
 				classifier := &fakeClassifier{level: complexLevel, effort: string(llm.EffortMedium)}
 				// when
-				newInterceptor(t, classifier, sizes.infos())(t.Context(), conversation("done", testCase.tokens), testCase.message)
+				messageInterceptor(t, classifier, sizes.infos())(t.Context(), conversation("done", testCase.tokens), testCase.message)
 				// then
 				assert.Equal(t, testCase.expected, classifier.levelOptions(t))
 			})
@@ -290,8 +290,68 @@ func TestInterceptor(t *testing.T) {
 		sizes := windows{simple: 400_000, standard: 100_000, complex: 200_000}
 		classifier := &fakeClassifier{err: errors.New("unavailable")}
 		// when
-		result := newInterceptor(t, classifier, sizes.infos())(t.Context(), conversation("done", 150_000), testRequest)
+		result := messageInterceptor(t, classifier, sizes.infos())(t.Context(), conversation("done", 150_000), testRequest)
 		// then
 		assert.Equal(t, testModels.Simple, result.Model)
+	})
+}
+
+func TestSubagentInterceptor(t *testing.T) {
+	const task = "Nestlé FY2025 revenue, for a valuation"
+
+	history := []llm.Message{llm.SystemMessage{Content: testPrompt}}
+
+	taskInterceptor := func(t *testing.T, classifier Classifier) agent.Interceptor {
+		t.Helper()
+
+		levels, err := NewLevels(t.Context(), sameWindows(), testModels)
+		require.NoError(t, err)
+
+		return SubagentInterceptor(classifier, levels)
+	}
+
+	t.Run("uses the chosen model and effort and leaves the task as given", func(t *testing.T) {
+		// given
+		classifier := &fakeClassifier{level: simpleLevel, effort: string(llm.EffortOff)}
+		expected := agent.Interception{Model: testModels.Simple, Effort: llm.EffortOff}
+		// when
+		result := taskInterceptor(t, classifier)(t.Context(), history, task)
+		// then
+		assert.Equal(t, expected, result)
+		assert.Equal(t, "<message>\n"+task+"\n</message>\n", classifier.onlyRequest(t).State)
+	})
+
+	t.Run("asks its own questions, not those of a message", func(t *testing.T) {
+		// given
+		forTask := &fakeClassifier{level: simpleLevel, effort: string(llm.EffortOff)}
+		forMessage := &fakeClassifier{level: simpleLevel, effort: string(llm.EffortOff)}
+		messageInterceptor(t, forMessage, sameWindows())(t.Context(), history, task)
+		// when
+		taskInterceptor(t, forTask)(t.Context(), history, task)
+		// then
+		for _, id := range []string{levelID, effortID} {
+			asked, isChoice := forTask.onlyRequest(t).Questions[id].(decision.Choice)
+			require.True(t, isChoice)
+
+			other, isChoice := forMessage.onlyRequest(t).Questions[id].(decision.Choice)
+			require.True(t, isChoice)
+
+			assert.NotEqual(t, other.Instructions, asked.Instructions)
+
+			for option, description := range asked.Options {
+				assert.NotEmpty(t, description)
+				assert.NotEqual(t, other.Options[option], description)
+			}
+		}
+	})
+
+	t.Run("falls back to the standard model with medium effort", func(t *testing.T) {
+		// given
+		classifier := &fakeClassifier{err: errors.New("unavailable")}
+		expected := agent.Interception{Model: testModels.Standard, Effort: llm.EffortMedium}
+		// when
+		result := taskInterceptor(t, classifier)(t.Context(), history, task)
+		// then
+		assert.Equal(t, expected, result)
 	})
 }

@@ -9,17 +9,9 @@ import (
 	"slices"
 
 	"github.com/jjmrocha/ai-toolkit/llm"
-	"github.com/jjmrocha/go-algo/sets"
 )
 
 var bareNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
-
-var efforts = sets.New(
-	string(llm.EffortOff),
-	string(llm.EffortLow),
-	string(llm.EffortMedium),
-	string(llm.EffortMax),
-)
 
 func validName(name string) bool {
 	return bareNamePattern.MatchString(name)
@@ -52,9 +44,6 @@ func validate(cfg *Config) error {
 			problems = append(problems, fmt.Errorf("%w: %s", ErrUnknownMCP, name))
 		}
 	}
-
-	problems = append(problems, validateSubagent("web-reader", cfg.Subagents.WebReader)...)
-	problems = append(problems, validateSubagent("financial-data", cfg.Subagents.FinancialData)...)
 
 	return errors.Join(problems...)
 }
@@ -124,18 +113,4 @@ func apiKeyMissing(provider, envName string) bool {
 	}
 
 	return os.Getenv(envName) == ""
-}
-
-func validateSubagent(name string, s Subagent) []error {
-	var problems []error
-
-	if !efforts.Contains(s.Effort) {
-		problems = append(problems, fmt.Errorf("subagents.%s: %w: %s", name, ErrInvalidEffort, s.Effort))
-	}
-
-	if s.Model == "" {
-		problems = append(problems, fmt.Errorf("subagents.%s: %w", name, ErrMissingModel))
-	}
-
-	return problems
 }

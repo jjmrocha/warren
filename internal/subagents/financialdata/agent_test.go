@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
@@ -27,6 +28,8 @@ const (
 	testFinanceTool = "yfinance__yfinance_get_ticker_info"
 	financeManual   = "Quotes may be delayed."
 )
+
+var testAgentConfig = agent.Config{Model: "test", Effort: llm.EffortLow}
 
 type chatMessage struct {
 	Role    string `json:"role"`
@@ -162,7 +165,7 @@ func TestRegister(t *testing.T) {
 		manager := subagent.NewManager()
 		expected := []subagent.Info{{Name: "financial-data", Description: description}}
 		// when
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -175,7 +178,7 @@ func TestRegister(t *testing.T) {
 		fakeFinanceTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 		// when
@@ -192,7 +195,7 @@ func TestRegister(t *testing.T) {
 		fakeFinanceTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 
@@ -212,7 +215,7 @@ func TestRegister(t *testing.T) {
 		finance := fakeFinanceTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		require.NoError(t, err)
 		// when
 		closeFn()
@@ -227,27 +230,10 @@ func TestRegister(t *testing.T) {
 		fakeFinanceTools(t, failure)
 		manager := subagent.NewManager()
 		// when
-		_, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		_, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "finance tools: ")
 		assert.Empty(t, manager.Agents())
-	})
-
-	t.Run("registers nothing and closes the finance tools when the provider does not have the model", func(t *testing.T) {
-		// given
-		server := httptest.NewServer(http.NotFoundHandler())
-		t.Cleanup(server.Close)
-
-		finance := fakeFinanceTools(t, nil)
-		manager := subagent.NewManager()
-		client := newLLM(t, &modelServer{url: server.URL})
-		// when
-		_, err := Register(context.Background(), manager, client, "missing", llm.EffortLow)
-		// then
-		require.ErrorIs(t, err, llm.ErrModelNotFound)
-		assert.Contains(t, err.Error(), "model: ")
-		assert.Empty(t, manager.Agents())
-		assert.True(t, finance.closed)
 	})
 }

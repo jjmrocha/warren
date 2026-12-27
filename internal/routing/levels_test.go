@@ -14,9 +14,9 @@ func TestNewLevels(t *testing.T) {
 		infos := windows{simple: 100_000, standard: 200_000, complex: 400_000}.infos()
 		infos[testModels.Simple].Capabilities = llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff}}
 		expected := []level{
-			{id: complexLevel, description: complexDescription, model: testModels.Complex, window: 400_000, efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}},
-			{id: standardLevel, description: standardDescription, model: testModels.Standard, window: 200_000, efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}},
-			{id: simpleLevel, description: simpleDescription, model: testModels.Simple, window: 100_000, efforts: []llm.Effort{llm.EffortOff}},
+			{id: complexLevel, model: testModels.Complex, window: 400_000, efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}},
+			{id: standardLevel, model: testModels.Standard, window: 200_000, efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}},
+			{id: simpleLevel, model: testModels.Simple, window: 100_000, efforts: []llm.Effort{llm.EffortOff}},
 		}
 		// when
 		result, err := NewLevels(t.Context(), infos, testModels)

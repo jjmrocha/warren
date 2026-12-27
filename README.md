@@ -244,7 +244,8 @@ not accept the chosen effort, warren uses the next higher one, or the highest th
 - warren skips a model when the conversation would fill more than 60% of its context window. It
   never skips the model with the largest window.
 - A change of model loses the provider's prompt cache for that message, so it costs more.
-- Your message and the end of the last reply are sent to the classifier's provider.
+- Your message, the end of the last reply and each helper agent task are sent to the classifier's
+  provider.
 
 ### Saving and resuming a session
 
@@ -288,10 +289,18 @@ never enter warren's conversation, so long research sessions stay focused. warre
 give it several tasks at the same time, and the status line shows how many helper agents are
 running.
 
-The web-reader runs on its own model, set under `subagents.web-reader` in `warren.json`. It
-can be a cheaper model than warren's own. Set `enabled` to `false` and warren has no web
-access at all: it works only from the documents in the folder, the financial-data agent and
-any data server you start, and asks you to save a document it needs but does not have.
+The classifier picks a model and an effort for each task, from the same three models as
+[your messages](#which-model-answers). It looks only at the reading that the task asks for:
+
+| Model | Used for |
+|---|---|
+| `simple` | One figure, quote or page to find, or one table to fetch |
+| `standard` | Several documents or periods to read, or a section to summarize |
+| `complex` | Text where a detail is easy to get wrong: footnotes, accounting changes, legal cases, or sources that conflict |
+
+Set `subagents.web-reader.enabled` to `false` and warren has no web access at all: it works only
+from the documents in the folder, the financial-data agent and any data server you start, and
+asks you to save a document it needs but does not have.
 
 ### The financial-data agent
 
@@ -306,10 +315,10 @@ It runs [yfmcp](https://pypi.org/project/yfmcp/) 0.14.1 through `uv`. The first 
 machine downloads Python 3.12 and yfmcp, which takes about half a minute; later starts take
 about a second. Every ticker warren asks about is sent to Yahoo.
 
-Like the web-reader, it has its own model, under `subagents.financial-data` in `warren.json`.
-Set `enabled` to `false` and warren has no Yahoo Finance data at all. warren works fully
-without it while the web-reader is on: filings, results calls and disclosures are all on the
-web, and that is where the research goes anyway.
+The classifier picks its model for each task, as for the web-reader. Set
+`subagents.financial-data.enabled` to `false` and warren has no Yahoo Finance data at all. warren
+works fully without it while the web-reader is on: filings, results calls and disclosures are all
+on the web, and that is where the research goes anyway.
 
 ### Your own skills
 
@@ -342,8 +351,8 @@ default. Delete it and the next run asks the six questions again.
   "mcps": {},
   "mcps-on": [],
   "subagents": {
-    "web-reader": { "model": "z-ai/glm-5.3-flash", "effort": "medium", "enabled": true },
-    "financial-data": { "model": "z-ai/glm-5.3-flash", "effort": "medium", "enabled": true }
+    "web-reader": { "enabled": true },
+    "financial-data": { "enabled": true }
   }
 }
 ```
@@ -353,7 +362,7 @@ default. Delete it and the next run asks the six questions again.
 | `llm.provider` | `openrouter`, `ollama`, `anthropic` or `llamacpp` |
 | `llm.base-url` | Overrides the provider's endpoint. Leave it out to use the standard one. For a llama.cpp server, that is `http://localhost:9931` |
 | `llm.api-key-env` | The **name** of the variable holding your key, never the key itself. Required with OpenRouter and Anthropic. With llama.cpp, set it only if your server asks for a key |
-| `llm.models` | The `simple`, `standard` and `complex` models. All three are required, but they can be the same. The classifier picks one for each message. At startup, warren checks that the provider has them |
+| `llm.models` | The `simple`, `standard` and `complex` models. All three are required, but they can be the same. The classifier picks one for each message and each helper agent task. At startup, warren checks that the provider has them |
 | `classifier.provider` | `openrouter`, `ollama` or `llamacpp`. Ollama must be version 0.35 or newer |
 | `classifier.base-url` | Overrides the provider's endpoint, as for `llm.base-url` |
 | `classifier.api-key-env` | The **name** of the variable holding the key. Required with OpenRouter |
@@ -361,22 +370,18 @@ default. Delete it and the next run asks the six questions again.
 | `skills` | Extra skills by name, loaded from `~/.claude/skills` |
 | `mcps` | Data servers warren can start: `command` (required), `args`, `env` (variables passed through from your shell), and `timeout`. `timeout` is how many seconds one tool call can run without reporting progress. `0` or absent means 60 seconds. Names use letters, digits, `_` and `-` |
 | `mcps-on` | The servers started at launch. Empty by default: the rest wait for `/mcp on <name>` |
-| `subagents.web-reader.model` | The model the web-reader runs on. It uses `llm`'s provider, endpoint and key. Required |
-| `subagents.web-reader.effort` | `off`, `low`, `medium` or `max`: how much the model reasons before answering. Not every model accepts every level. Required |
 | `subagents.web-reader.enabled` | `true` to give warren the web through the web-reader; `false` for no web access at all. Absent means `false` |
-| `subagents.financial-data.model` | The model the financial-data agent runs on. It uses `llm`'s provider, endpoint and key. Required |
-| `subagents.financial-data.effort` | As for `subagents.web-reader.effort`. Required |
 | `subagents.financial-data.enabled` | `true` to give warren Yahoo Finance data through the financial-data agent; `false` for none. Absent means `false` |
 
 warren checks the file before it opens a session. A misspelled key is an error, not
 something silently ignored, and a bad value stops warren with every faulty value listed at
 once.
 
-A `warren.json` written before the helper agents existed lacks all or part of the `subagents`
-section, and warren stops with `subagents.web-reader: model is not set` or
-`subagents.financial-data: model is not set`. Add the missing entries shown above to that
-folder's file. Older files also list a `yfinance-mcp` server, which the financial-data agent
-replaces; you can delete that entry. Setup never rewrites a file that is already there.
+A `warren.json` from an older warren stops with an error, because the format changed. Compare it
+with the example above: `llm` has three `models` and no `effort`, `classifier` is new, and a
+`subagents` entry has only `enabled`. A file without `subagents` turns both helper agents off.
+Older files can also list a `yfinance-mcp` server, which the financial-data agent replaces; you can
+delete that entry. Setup never rewrites a file that is already there.
 
 ### Safety
 
@@ -398,17 +403,15 @@ research it belongs to.
 |---|---|---|
 | `subagents: web-reader: web tools: error starting mcp donsetch: exec: "npx": executable file not found in $PATH` | The web-reader cannot start its web tools | Install [Node.js](https://nodejs.org), which brings `npx`, or set `subagents.web-reader.enabled` to `false` |
 | `subagents: financial-data: finance tools: error starting mcp yfinance: exec: "uvx": executable file not found in $PATH` | The financial-data agent cannot start its Yahoo Finance server | Install [`uv`](https://github.com/astral-sh/uv), which brings `uvx`, or set `subagents.financial-data.enabled` to `false` |
-| `subagents.web-reader: model is not set` or `subagents.financial-data: model is not set` | `warren.json` has no `subagents` section, or lacks that entry or its model | Add the entry from [Configure](#configure) |
 | `skill folder not found: …` | A skill is missing from `~/.claude/skills` | Install it (step 2 above). Every missing skill is listed at once |
 | `api key variable is not set` | `api-key-env` names a variable with no value | `export` it, or point `api-key-env` at the one you use |
 | `no answer to read` | Setup ran with nothing to read, for example through a pipe, a redirect, or Ctrl-D at a question | Run warren in a terminal and answer the questions. Nothing was written; the next run asks again |
 | `provider is not openrouter, ollama, anthropic or llamacpp` | Unknown `llm.provider` | Use one of the four |
 | `llamacpp: sending request: … connection refused` | No llama.cpp server answers at `llm.base-url`. warren does not start one | Start your server, or correct `llm.base-url` |
-| `effort is not off, low, medium or max` | Unknown `effort` in a `subagents` entry | Use one of the four |
-| `json: unknown field "effort"` | The file comes from an older warren, with `effort` in `llm` | Delete `effort` from `llm` |
+| `json: unknown field "effort"` | The file comes from an older warren, with `effort` in `llm` or in a `subagents` entry | Delete `effort` in every place |
 | `classifier provider is not openrouter, ollama or llamacpp` or `classifier: model is not set` | `warren.json` has no `classifier` section, or it is incomplete | Add the section from [Configure](#configure) |
 | `llm.models.…: model is not set` | One of the three models is missing | Name it in `llm.models` |
-| `json: unknown field "model"` | The file comes from an older warren, with one `model` and a list of `models` | In `llm`, delete `model` and write `models` as in [Configure](#configure) |
+| `json: unknown field "model"` | The file comes from an older warren | In `llm`, delete `model` and write `models` as in [Configure](#configure). In `subagents`, delete `model` |
 | `model: … model not found` | The provider does not have one of the three models | Correct the name in `llm.models` |
 | `skill name is not a bare name` | A name in `skills` uses something other than letters, digits, `_` and `-` | Use the skill's folder name in `~/.claude/skills` |
 | `mcps-on names a server that is not registered` | A name in `mcps-on` has no entry in `mcps` | Add the server, or remove the name |

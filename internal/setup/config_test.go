@@ -10,7 +10,6 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/warren/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -146,7 +145,7 @@ func TestRenderConfig(t *testing.T) {
 		assert.Empty(t, result.Skills)
 		assert.Empty(t, result.MCPsOn)
 		assert.Empty(t, result.MCPClients())
-		expected := config.Subagent{Model: testModel, Effort: string(llm.EffortMedium), Enabled: true}
+		expected := config.Subagent{Enabled: true}
 		assert.Equal(t, expected, result.Subagents.WebReader)
 		assert.Equal(t, expected, result.Subagents.FinancialData)
 	})

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
@@ -30,6 +31,8 @@ const (
 	webManual   = "Search before you fetch."
 )
 
+var testAgentConfig = agent.Config{Model: "test", Effort: llm.EffortLow}
+
 type chatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
@@ -42,6 +45,7 @@ type chatTool struct {
 }
 
 type chatRequest struct {
+	Model    string        `json:"model"`
 	Messages []chatMessage `json:"messages"`
 	Tools    []chatTool    `json:"tools"`
 }
@@ -166,7 +170,7 @@ func TestRegister(t *testing.T) {
 		manager := subagent.NewManager()
 		expected := []subagent.Info{{Name: "web-reader", Description: description}}
 		// when
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -179,7 +183,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 		// when
@@ -196,7 +200,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 
@@ -216,7 +220,7 @@ func TestRegister(t *testing.T) {
 		web := fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		require.NoError(t, err)
 		// when
 		closeFn()
@@ -231,28 +235,11 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, failure)
 		manager := subagent.NewManager()
 		// when
-		_, err := Register(context.Background(), manager, newLLM(t, server), "test", llm.EffortLow)
+		_, err := Register(context.Background(), manager, newLLM(t, server), testAgentConfig)
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "web tools: ")
 		assert.Empty(t, manager.Agents())
-	})
-
-	t.Run("registers nothing and closes the web tools when the provider does not have the model", func(t *testing.T) {
-		// given
-		server := httptest.NewServer(http.NotFoundHandler())
-		t.Cleanup(server.Close)
-
-		web := fakeWebTools(t, nil)
-		manager := subagent.NewManager()
-		client := newLLM(t, &modelServer{url: server.URL})
-		// when
-		_, err := Register(context.Background(), manager, client, "missing", llm.EffortLow)
-		// then
-		require.ErrorIs(t, err, llm.ErrModelNotFound)
-		assert.Contains(t, err.Error(), "model: ")
-		assert.Empty(t, manager.Agents())
-		assert.True(t, web.closed)
 	})
 
 	t.Run("runs two tasks at the same time", func(t *testing.T) {
@@ -273,7 +260,7 @@ func TestRegister(t *testing.T) {
 		fakeWebTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(ctx, manager, newLLM(t, server), "test", llm.EffortLow)
+		closeFn, err := Register(ctx, manager, newLLM(t, server), testAgentConfig)
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 
@@ -290,5 +277,28 @@ func TestRegister(t *testing.T) {
 		require.NoError(t, nestleErr)
 		assert.Equal(t, "the answer", ferrariAnswer)
 		assert.Equal(t, "the answer", nestleAnswer)
+	})
+
+	t.Run("lets the interceptor pick a model for each task", func(t *testing.T) {
+		// given
+		server := newModelServer(t)
+		fakeWebTools(t, nil)
+		manager := subagent.NewManager()
+		agentConfig := agent.Config{Model: "default", Interceptor: func(_ context.Context, _ []llm.Message, task string) agent.Interception {
+			return agent.Interception{Model: "model for " + task}
+		}}
+
+		closeFn, err := Register(t.Context(), manager, newLLM(t, server), agentConfig)
+		require.NoError(t, err)
+		t.Cleanup(closeFn)
+		// when
+		_, ferrariErr := manager.Run(t.Context(), "web-reader", "Ferrari")
+		_, nestleErr := manager.Run(t.Context(), "web-reader", "Nestlé")
+		// then
+		require.NoError(t, ferrariErr)
+		require.NoError(t, nestleErr)
+
+		result := fn.Map(server.requests, func(request chatRequest) string { return request.Model })
+		assert.Equal(t, []string{"model for Ferrari", "model for Nestlé"}, result)
 	})
 }

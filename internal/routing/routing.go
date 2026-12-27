@@ -20,26 +20,25 @@ type Classifier interface {
 }
 
 func Interceptor(classifier Classifier, levels Levels) agent.Interceptor {
+	return newInterceptor(classifier, levels.levels, messageQuestions)
+}
+
+func SubagentInterceptor(classifier Classifier, levels Levels) agent.Interceptor {
+	return newInterceptor(classifier, levels.levels, taskQuestions)
+}
+
+func newInterceptor(classifier Classifier, levels []level, questions questionSet) agent.Interceptor {
 	return func(ctx context.Context, history []llm.Message, userInput string) agent.Interception {
 		tokens := conversationTokens(history) + estimatedTokens(userInput)
-		fitting := fittingLevels(levels.levels, tokens)
+		fitting := fittingLevels(levels, tokens)
 
 		state, fits := buildState(history, userInput)
 		if !fits {
 			return interceptionFor(nil, fitting)
 		}
 
-		return interceptionFor(ask(ctx, classifier, state, questionsFor(fitting)), fitting)
+		return interceptionFor(ask(ctx, classifier, state, questions.forLevels(fitting)), fitting)
 	}
-}
-
-func questionsFor(fitting []level) map[string]decision.Question {
-	questions := map[string]decision.Question{effortID: effortQuestion()}
-	if len(fitting) > 1 {
-		questions[levelID] = levelQuestion(fitting)
-	}
-
-	return questions
 }
 
 func ask(ctx context.Context, classifier Classifier, state string, questions map[string]decision.Question) map[string]decision.Answer {
