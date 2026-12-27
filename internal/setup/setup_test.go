@@ -46,7 +46,7 @@ func TestBuildIfNeed(t *testing.T) {
 	t.Run("writes a config the working directory does not have", func(t *testing.T) {
 		// given
 		dir := workDir(t)
-		answer(t, "ollama\nqwen3\n")
+		answer(t, testOllama+"\n"+modelAnswers(sameModels(testOllamaModel)))
 		// when
 		err := BuildIfNeed()
 		// then
@@ -61,10 +61,10 @@ func TestBuildIfNeed(t *testing.T) {
 			keyEnv   string
 			provider string
 		}{
-			{name: testOpenRouter, answers: testOpenRouter + "\nz-ai/glm-5.3-flash\n", keyEnv: "OPEN_ROUTER_KEY", provider: testOpenRouter},
-			{name: testAnthropic, answers: testAnthropic + "\nclaude-opus-5\n", keyEnv: "ANTHROPIC_API_KEY", provider: testAnthropic},
-			{name: testOllama, answers: testOllama + "\nqwen3\n", provider: testOllama},
-			{name: testLlamaCpp, answers: testLlamaCpp + "\nggml-org/gemma-3-4b-it-GGUF:Q4_K_M\n", provider: testLlamaCpp},
+			{name: testOpenRouter, answers: testOpenRouter + "\n" + modelAnswers(sameModels("z-ai/glm-5.3-flash")), keyEnv: "OPEN_ROUTER_KEY", provider: testOpenRouter},
+			{name: testAnthropic, answers: testAnthropic + "\n" + modelAnswers(sameModels("claude-opus-5")), keyEnv: "ANTHROPIC_API_KEY", provider: testAnthropic},
+			{name: testOllama, answers: testOllama + "\n" + modelAnswers(sameModels("qwen3")), provider: testOllama},
+			{name: testLlamaCpp, answers: testLlamaCpp + "\n" + modelAnswers(sameModels("ggml-org/gemma-3-4b-it-GGUF:Q4_K_M")), provider: testLlamaCpp},
 		}
 
 		for _, testCase := range testCases {
@@ -93,7 +93,7 @@ func TestBuildIfNeed(t *testing.T) {
 		dir := workDir(t)
 		path := filepath.Join(dir, config.FileName)
 		require.NoError(t, os.WriteFile(path, []byte("{}"), 0o600))
-		answer(t, "ollama\nqwen3\n")
+		answer(t, testOllama+"\n"+modelAnswers(sameModels(testOllamaModel)))
 		// when
 		err := BuildIfNeed()
 		// then

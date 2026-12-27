@@ -13,7 +13,7 @@ import (
 
 func configWith(overrides ...string) string {
 	fields := map[string]string{
-		"llm":       `{"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "model": "` + testModel + `", "effort": "medium"}`,
+		"llm":       `{"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + sameModel(testModel) + `, "effort": "medium"}`,
 		"skills":    `[]`,
 		"mcps":      `{}`,
 		"mcps-on":   `[]`,
@@ -55,6 +55,33 @@ func TestProviders(t *testing.T) {
 		// then
 		assert.Equal(t, expected, result)
 	})
+}
+
+func TestModelsNames(t *testing.T) {
+	const (
+		small  = "qwen3:4b"
+		medium = "qwen3:14b"
+		large  = "qwen3:32b"
+	)
+
+	testCases := []struct {
+		name     string
+		models   Models
+		expected []string
+	}{
+		{name: "from simple to complex", models: Models{Simple: small, Standard: medium, Complex: large}, expected: []string{small, medium, large}},
+		{name: "one model for every level", models: Models{Simple: medium, Standard: medium, Complex: medium}, expected: []string{medium}},
+		{name: "the same simple and complex model", models: Models{Simple: small, Standard: medium, Complex: small}, expected: []string{small, medium}},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			// when
+			result := testCase.models.Names()
+			// then
+			assert.Equal(t, testCase.expected, result)
+		})
+	}
 }
 
 func TestLLMConfig(t *testing.T) {

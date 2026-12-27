@@ -172,12 +172,12 @@ mkdir ~/research/acme && cd ~/research/acme
 warren
 ```
 
-The first time, warren asks two questions:
+The first time, warren asks four questions:
 
 ```
 warren — The AI Financial Analyst.
 
-First run in this folder: two questions, saved to
+First run in this folder: four questions, saved to
 
   /Users/you/research/acme/warren.json
 
@@ -188,11 +188,16 @@ which you can edit later. warren also loads buffett-valuation and company-resear
 and will not start without them — github.com/jjmrocha/investing-skills
 
 Provider [anthropic, llamacpp, ollama, openrouter]: openrouter
-Model: z-ai/glm-5.3-flash
+Simple model: deepseek/deepseek-v4-flash
+Standard model: z-ai/glm-5.3-flash
+Complex model: deepseek/deepseek-v4-pro
 ```
 
+Name three models, from the least expensive to the most capable. You can give the same model
+more than once. warren starts on the standard one, and `/model` switches to another.
+
 It saves your answers to `warren.json` in that folder and opens the chat. Any other folder
-asks the same two questions once and keeps its own answers.
+asks the same four questions once and keeps its own answers.
 
 ## Using warren
 
@@ -292,15 +297,18 @@ better than research or valuation. `/skills` shows what is loaded.
 ## Configure
 
 Each folder's `warren.json` is the whole configuration. There is no merging and no hidden
-default. Delete it and the next run asks the two questions again.
+default. Delete it and the next run asks the four questions again.
 
 ```json
 {
   "llm": {
     "provider": "openrouter",
     "api-key-env": "OPEN_ROUTER_KEY",
-    "model": "z-ai/glm-5.3-flash",
-    "models": ["z-ai/glm-5.3-flash", "deepseek/deepseek-v4-pro"],
+    "models": {
+      "simple": "deepseek/deepseek-v4-flash",
+      "standard": "z-ai/glm-5.3-flash",
+      "complex": "deepseek/deepseek-v4-pro"
+    },
     "effort": "medium"
   },
   "skills": ["removing-ai-tells"],
@@ -318,8 +326,7 @@ default. Delete it and the next run asks the two questions again.
 | `llm.provider` | `openrouter`, `ollama`, `anthropic` or `llamacpp` |
 | `llm.base-url` | Overrides the provider's endpoint. Leave it out to use the standard one. For a llama.cpp server, that is `http://localhost:9931` |
 | `llm.api-key-env` | The **name** of the variable holding your key, never the key itself. Required with OpenRouter and Anthropic. With llama.cpp, set it only if your server asks for a key |
-| `llm.model` | The model warren starts with |
-| `llm.models` | The models `/model` can switch between |
+| `llm.models` | The `simple`, `standard` and `complex` models. All three are required, but they can be the same. warren starts on `standard`, and `/model` switches between them. At startup, warren checks that the provider has them |
 | `llm.effort` | `off`, `low`, `medium` or `max`: how much the model reasons before answering. Not every model accepts every level; `/effort` lists the ones yours does |
 | `skills` | Extra skills by name, loaded from `~/.claude/skills` |
 | `mcps` | Data servers warren can start: `command` (required), `args`, `env` (variables passed through from your shell), and `timeout`. `timeout` is how many seconds one tool call can run without reporting progress. `0` or absent means 60 seconds. Names use letters, digits, `_` and `-` |
@@ -368,7 +375,9 @@ research it belongs to.
 | `provider is not openrouter, ollama, anthropic or llamacpp` | Unknown `llm.provider` | Use one of the four |
 | `llamacpp: sending request: … connection refused` | No llama.cpp server answers at `llm.base-url`. warren does not start one | Start your server, or correct `llm.base-url` |
 | `effort is not off, low, medium or max` | Unknown `effort` in `llm` or in a `subagents` entry | Use one of the four |
-| `model is not set` | `llm.model` is empty | Name the model warren starts with |
+| `llm.models.…: model is not set` | One of the three models is missing | Name it in `llm.models` |
+| `json: unknown field "model"` | The file comes from an older warren, with one `model` and a list of `models` | In `llm`, delete `model` and write `models` as in [Configure](#configure) |
+| `model: … model not found` | The provider does not have one of the three models | Correct the name in `llm.models` |
 | `skill name is not a bare name` | A name in `skills` uses something other than letters, digits, `_` and `-` | Use the skill's folder name in `~/.claude/skills` |
 | `mcps-on names a server that is not registered` | A name in `mcps-on` has no entry in `mcps` | Add the server, or remove the name |
 | `mcp name is not a bare name` | An `mcps` name uses something other than letters, digits, `_` and `-` | Rename the server |
@@ -376,7 +385,7 @@ research it belongs to.
 | `json: unknown field …` | A misspelled key in `warren.json` | Fix the spelling |
 | `resume: session not found` | No `sessions/<id>.json` in this folder | Start warren in the folder the session was exported from |
 | `resume: invalid session id` | The id is not one `/export` printed | Copy the id exactly as `/export` showed it |
-| `config not found: warren.json` | The file was removed between setup and startup | Run warren again; it asks the two questions |
+| `config not found: warren.json` | The file was removed between setup and startup | Run warren again; it asks the four questions |
 
 A server in `mcps-on` that fails to start does *not* stop warren. The error is printed
 before the chat opens, `/mcp` shows the server as `off`, and `/mcp on <name>` tries again.

@@ -30,12 +30,17 @@ type Config struct {
 }
 
 type LLM struct {
-	Provider  string   `json:"provider"`
-	BaseURL   string   `json:"base-url,omitempty"`
-	APIKeyEnv string   `json:"api-key-env,omitempty"`
-	Model     string   `json:"model"`
-	Models    []string `json:"models"`
-	Effort    string   `json:"effort"`
+	Provider  string `json:"provider"`
+	BaseURL   string `json:"base-url,omitempty"`
+	APIKeyEnv string `json:"api-key-env,omitempty"`
+	Models    Models `json:"models"`
+	Effort    string `json:"effort"`
+}
+
+type Models struct {
+	Simple   string `json:"simple"`
+	Standard string `json:"standard"`
+	Complex  string `json:"complex"`
 }
 
 type Subagents struct {
@@ -54,6 +59,18 @@ type MCP struct {
 	Args    []string `json:"args"`
 	Env     []string `json:"env,omitempty"`
 	Timeout uint     `json:"timeout,omitempty"`
+}
+
+func (m Models) Names() []string {
+	var names []string
+
+	for _, name := range []string{m.Simple, m.Standard, m.Complex} {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+
+	return names
 }
 
 func (c *Config) LLMConfig() llm.Config {

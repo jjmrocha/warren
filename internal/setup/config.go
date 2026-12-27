@@ -25,7 +25,7 @@ var keyEnvs = map[string]string{
 
 type answers struct {
 	provider string
-	model    string
+	models   config.Models
 }
 
 func askConfig(in *bufio.Reader, out io.Writer) (answers, error) {
@@ -43,12 +43,28 @@ func askConfig(in *bufio.Reader, out io.Writer) (answers, error) {
 		return answers{}, err
 	}
 
-	model, err := ask(in, out, "Model: ", modelPattern.MatchString, "is not a valid answer")
+	simple, err := askModel(in, out, "Simple model: ")
 	if err != nil {
 		return answers{}, err
 	}
 
-	return answers{provider: provider, model: model}, nil
+	standard, err := askModel(in, out, "Standard model: ")
+	if err != nil {
+		return answers{}, err
+	}
+
+	complexModel, err := askModel(in, out, "Complex model: ")
+	if err != nil {
+		return answers{}, err
+	}
+
+	models := config.Models{Simple: simple, Standard: standard, Complex: complexModel}
+
+	return answers{provider: provider, models: models}, nil
+}
+
+func askModel(in *bufio.Reader, out io.Writer, prompt string) (string, error) {
+	return ask(in, out, prompt, modelPattern.MatchString, "is not a valid answer")
 }
 
 func renderConfig(given answers) ([]byte, error) {
@@ -56,8 +72,7 @@ func renderConfig(given answers) ([]byte, error) {
 		LLM: config.LLM{
 			Provider:  given.provider,
 			APIKeyEnv: keyEnvs[given.provider],
-			Model:     given.model,
-			Models:    []string{given.model},
+			Models:    given.models,
 			Effort:    string(llm.EffortMedium),
 		},
 		Skills: []string{},
@@ -65,12 +80,12 @@ func renderConfig(given answers) ([]byte, error) {
 		MCPsOn: []string{},
 		Subagents: config.Subagents{
 			WebReader: config.Subagent{
-				Model:   given.model,
+				Model:   given.models.Standard,
 				Effort:  string(llm.EffortMedium),
 				Enabled: true,
 			},
 			FinancialData: config.Subagent{
-				Model:   given.model,
+				Model:   given.models.Standard,
 				Effort:  string(llm.EffortMedium),
 				Enabled: true,
 			},
@@ -123,7 +138,7 @@ func intro(out io.Writer) error {
 
 	_, err = fmt.Fprintf(out, `warren — The AI Financial Analyst.
 
-First run in this folder: two questions, saved to
+First run in this folder: four questions, saved to
 
   %s
 

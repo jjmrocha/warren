@@ -28,7 +28,7 @@ const (
 
 func newConfig(webReaderOn, financialDataOn bool) *config.Config {
 	return &config.Config{
-		LLM: config.LLM{Provider: string(llm.ProviderOllama), Model: "main", Effort: string(llm.EffortMedium)},
+		LLM: config.LLM{Provider: string(llm.ProviderOllama), Models: config.Models{Standard: "main"}, Effort: string(llm.EffortMedium)},
 		Subagents: config.Subagents{
 			WebReader:     config.Subagent{Model: testWebReaderModel, Effort: string(llm.EffortLow), Enabled: webReaderOn},
 			FinancialData: config.Subagent{Model: testFinancialDataModel, Effort: string(llm.EffortMax), Enabled: financialDataOn},

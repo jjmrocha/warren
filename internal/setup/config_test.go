@@ -25,15 +25,27 @@ const (
 	testLlamaCpp    = "llamacpp"
 )
 
+func testModels() config.Models {
+	return config.Models{Simple: "deepseek/deepseek-v4-flash", Standard: testModel, Complex: "deepseek/deepseek-v4-pro"}
+}
+
+func sameModels(name string) config.Models {
+	return config.Models{Simple: name, Standard: name, Complex: name}
+}
+
+func modelAnswers(models config.Models) string {
+	return models.Simple + "\n" + models.Standard + "\n" + models.Complex + "\n"
+}
+
 func TestAskConfig(t *testing.T) {
 	t.Run("collects every answer", func(t *testing.T) {
 		// given
-		in := bufio.NewReader(strings.NewReader("openrouter\n" + testModel + "\n"))
+		in := bufio.NewReader(strings.NewReader("openrouter\n" + modelAnswers(testModels())))
 		// when
 		result, err := askConfig(in, &strings.Builder{})
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, answers{provider: testOpenRouter, model: testModel}, result)
+		assert.Equal(t, answers{provider: testOpenRouter, models: testModels()}, result)
 	})
 
 	t.Run("opens with what setup is about to do", func(t *testing.T) {
@@ -43,7 +55,7 @@ func TestAskConfig(t *testing.T) {
 
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader(testOllama + "\n" + testOllamaModel + "\n"))
+		in := bufio.NewReader(strings.NewReader(testOllama + "\n" + modelAnswers(sameModels(testOllamaModel))))
 		// when
 		_, err := askConfig(in, &out)
 		// then
@@ -61,7 +73,7 @@ func TestAskConfig(t *testing.T) {
 		// given
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\n"))
+		in := bufio.NewReader(strings.NewReader(testOllama + "\n" + modelAnswers(sameModels(testOllamaModel))))
 		// when
 		_, err := askConfig(in, &out)
 		// then
@@ -73,12 +85,12 @@ func TestAskConfig(t *testing.T) {
 		// given
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader("openai\nanthropic\nbad name\nclaude-opus-5\n"))
+		in := bufio.NewReader(strings.NewReader("openai\nanthropic\nbad name\nclaude-haiku-5-5\nclaude-sonnet-5-6\nclaude-opus-5\n"))
 		// when
 		result, err := askConfig(in, &out)
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, answers{provider: testAnthropic, model: "claude-opus-5"}, result)
+		assert.Equal(t, answers{provider: testAnthropic, models: config.Models{Simple: "claude-haiku-5-5", Standard: "claude-sonnet-5-6", Complex: "claude-opus-5"}}, result)
 		assert.Contains(t, out.String(), `"openai" is not one of`)
 		assert.Contains(t, out.String(), `"bad name" is not a valid answer`)
 	})
@@ -107,7 +119,7 @@ func TestAskConfig(t *testing.T) {
 func TestRenderConfig(t *testing.T) {
 	t.Run("writes the config the answers describe", func(t *testing.T) {
 		// given
-		given := answers{provider: testOpenRouter, model: testModel}
+		given := answers{provider: testOpenRouter, models: testModels()}
 		// when
 		content, err := renderConfig(given)
 		// then
@@ -118,8 +130,7 @@ func TestRenderConfig(t *testing.T) {
 		require.NoError(t, json.Unmarshal(content, &result))
 		assert.Equal(t, "openrouter", result.LLM.Provider)
 		assert.Equal(t, "OPEN_ROUTER_KEY", result.LLM.APIKeyEnv)
-		assert.Equal(t, testModel, result.LLM.Model)
-		assert.Equal(t, []string{testModel}, result.LLM.Models)
+		assert.Equal(t, testModels(), result.LLM.Models)
 		assert.Equal(t, string(llm.EffortMedium), result.LLM.Effort)
 		assert.Empty(t, result.Skills)
 		assert.Empty(t, result.MCPsOn)
@@ -131,7 +142,7 @@ func TestRenderConfig(t *testing.T) {
 
 	t.Run("leaves out what the provider does not need", func(t *testing.T) {
 		// given
-		given := answers{provider: testOllama, model: testOllamaModel}
+		given := answers{provider: testOllama, models: sameModels(testOllamaModel)}
 		// when
 		content, err := renderConfig(given)
 		// then
@@ -155,7 +166,7 @@ func TestRenderConfig(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				given := answers{provider: testCase.provider, model: testModel}
+				given := answers{provider: testCase.provider, models: testModels()}
 				// when
 				content, err := renderConfig(given)
 				// then

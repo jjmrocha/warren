@@ -51,6 +51,10 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	waiting := ui.StartWaiting(ctx, "Starting warren…")
 	defer waiting.Stop()
 
+	if err = checkModels(ctx, llmClient, cfg.LLM.Models); err != nil {
+		return fmt.Errorf("model: %w", err)
+	}
+
 	// Start the MCP servers the config boots
 	startMCPs(ctx, mng, cfg, waiting)
 
@@ -75,7 +79,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	defer team.Close()
 
 	// Initialize the agent
-	ag, err := agent.New(ctx, agent.Config{Model: cfg.LLM.Model, Effort: llm.Effort(cfg.LLM.Effort)}, llmClient)
+	ag, err := agent.New(ctx, agent.Config{Model: cfg.LLM.Models.Standard, Effort: llm.Effort(cfg.LLM.Effort)}, llmClient)
 	if err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
@@ -92,7 +96,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	}
 
 	// Initialize the chat
-	chatAgent := chat.New("WARREN", ag, append(buildCommands(mng, skills, ag, cfg.LLM.Models), team.ChatOption())...)
+	chatAgent := chat.New("WARREN", ag, append(buildCommands(mng, skills, ag, cfg.LLM.Models.Names()), team.ChatOption())...)
 
 	// Build prompt
 	systemPrompt := prompt.Build(prompt.Request{
