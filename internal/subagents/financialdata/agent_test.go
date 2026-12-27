@@ -233,4 +233,21 @@ func TestRegister(t *testing.T) {
 		assert.Contains(t, err.Error(), "finance tools: ")
 		assert.Empty(t, manager.Agents())
 	})
+
+	t.Run("registers nothing and closes the finance tools when the provider does not have the model", func(t *testing.T) {
+		// given
+		server := httptest.NewServer(http.NotFoundHandler())
+		t.Cleanup(server.Close)
+
+		finance := fakeFinanceTools(t, nil)
+		manager := subagent.NewManager()
+		client := newLLM(t, &modelServer{url: server.URL})
+		// when
+		_, err := Register(context.Background(), manager, client, "missing", llm.EffortLow)
+		// then
+		require.ErrorIs(t, err, llm.ErrModelNotFound)
+		assert.Contains(t, err.Error(), "model: ")
+		assert.Empty(t, manager.Agents())
+		assert.True(t, finance.closed)
+	})
 }

@@ -239,8 +239,9 @@ warren does not read the web itself. It hands each piece of reading to a helper 
 web-reader: which company, which documents and periods, and what to bring back. The
 web-reader searches, reads the filings and pages, and returns only what was asked for, with
 every figure copied as printed and given its document, period and URL. The pages it read
-never enter warren's conversation, so long research sessions stay focused. While it works,
-a progress line under the chat shows it.
+never enter warren's conversation, so long research sessions stay focused. warren can
+give it several tasks at the same time, and the status line shows how many helper agents are
+running.
 
 The web-reader runs on its own model, set under `subagents.web-reader` in `warren.json`. It
 can be a cheaper model than warren's own. Set `enabled` to `false` and warren has no web
@@ -256,7 +257,7 @@ currency, without Yahoo's long tables entering the conversation. warren treats t
 as secondary: when one disagrees with the company's filing, the filing wins and you are told
 both.
 
-It runs [yfmcp](https://pypi.org/project/yfmcp/) 0.14.0 through `uv`. The first start on a
+It runs [yfmcp](https://pypi.org/project/yfmcp/) 0.14.1 through `uv`. The first start on a
 machine downloads Python 3.12 and yfmcp, which takes about half a minute; later starts take
 about a second. Every ticker warren asks about is sent to Yahoo.
 

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
@@ -16,6 +17,7 @@ import (
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
 	"github.com/jjmrocha/go-algo/fn"
+	"github.com/jjmrocha/go-algo/future"
 	"github.com/jjmrocha/warren/internal/subagents/webreader/prompt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,6 +64,7 @@ type modelServer struct {
 	mu       sync.Mutex
 	requests []chatRequest
 	url      string
+	onChat   func()
 }
 
 func (s *modelServer) record(request chatRequest) {
@@ -85,7 +88,7 @@ func (s *modelServer) firstRequest(t *testing.T) chatRequest {
 func newModelServer(t *testing.T) *modelServer {
 	t.Helper()
 
-	recorder := &modelServer{}
+	recorder := &modelServer{onChat: func() {}}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -99,6 +102,7 @@ func newModelServer(t *testing.T) *modelServer {
 
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		recorder.record(request)
+		recorder.onChat()
 
 		_, _ = io.WriteString(w, answerReply)
 	}))
@@ -232,5 +236,59 @@ func TestRegister(t *testing.T) {
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "web tools: ")
 		assert.Empty(t, manager.Agents())
+	})
+
+	t.Run("registers nothing and closes the web tools when the provider does not have the model", func(t *testing.T) {
+		// given
+		server := httptest.NewServer(http.NotFoundHandler())
+		t.Cleanup(server.Close)
+
+		web := fakeWebTools(t, nil)
+		manager := subagent.NewManager()
+		client := newLLM(t, &modelServer{url: server.URL})
+		// when
+		_, err := Register(context.Background(), manager, client, "missing", llm.EffortLow)
+		// then
+		require.ErrorIs(t, err, llm.ErrModelNotFound)
+		assert.Contains(t, err.Error(), "model: ")
+		assert.Empty(t, manager.Agents())
+		assert.True(t, web.closed)
+	})
+
+	t.Run("runs two tasks at the same time", func(t *testing.T) {
+		// given
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+
+		var arrived sync.WaitGroup
+
+		arrived.Add(2)
+
+		server := newModelServer(t)
+		server.onChat = func() {
+			arrived.Done()
+			arrived.Wait()
+		}
+
+		fakeWebTools(t, nil)
+		manager := subagent.NewManager()
+
+		closeFn, err := Register(ctx, manager, newLLM(t, server), "test", llm.EffortLow)
+		require.NoError(t, err)
+		t.Cleanup(closeFn)
+
+		run := func(task string) *future.Future[string] {
+			return future.Async(func() (string, error) { return manager.Run(ctx, "web-reader", task) })
+		}
+		// when
+		ferrari := run("Ferrari FY2025 revenue")
+		nestle := run("Nestlé FY2025 revenue")
+		ferrariAnswer, ferrariErr := ferrari.Await()
+		nestleAnswer, nestleErr := nestle.Await()
+		// then
+		require.NoError(t, ferrariErr)
+		require.NoError(t, nestleErr)
+		assert.Equal(t, "the answer", ferrariAnswer)
+		assert.Equal(t, "the answer", nestleAnswer)
 	})
 }

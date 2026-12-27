@@ -89,10 +89,12 @@ func (f *fakeSubagent) register(t *testing.T, name, description string, err erro
 			return nil, err
 		}
 
-		child, newErr := agent.New(t.Context(), agent.Config{Model: "test"}, newModel(t, func() { f.onChat() }))
-		require.NoError(t, newErr)
-
-		fakeConfig := subagent.Config{Name: name, Description: description, Agent: child}
+		fakeConfig := subagent.Config{
+			Name:        name,
+			Description: description,
+			LLM:         newModel(t, func() { f.onChat() }),
+			Agent:       agent.Config{Model: "test"},
+		}
 		require.NoError(t, manager.Register(fakeConfig))
 
 		return func() { f.closed++ }, nil
@@ -286,7 +288,7 @@ func TestStart(t *testing.T) {
 }
 
 func TestTeamChatOption(t *testing.T) {
-	t.Run("shows the web-reader's progress in the chat while it runs", func(t *testing.T) {
+	t.Run("counts the web-reader in the status line while it runs", func(t *testing.T) {
 		// given
 		fake := installFakeWebReader(t, nil)
 		toolBox := tools.NewToolBox()
@@ -300,18 +302,18 @@ func TestTeamChatOption(t *testing.T) {
 
 		var seen []string
 
-		fake.onChat = func() { seen = append(seen, chatCore.Progress().Subagent) }
+		fake.onChat = func() { seen = append(seen, chatCore.StatusText()) }
 		call := llm.ToolCall{ID: "1", Name: "subagent", Arguments: map[string]any{"agent": "web-reader", "prompt": "Ferrari FY2025 revenue"}}
 		// when
 		_, err = toolBox.Execute(context.Background(), call)
 		// then
 		require.NoError(t, err)
 		require.Len(t, seen, 1)
-		assert.NotEmpty(t, seen[0])
-		assert.Empty(t, chatCore.Progress().Subagent)
+		assert.Contains(t, seen[0], "sub-agents: 1")
+		assert.Contains(t, chatCore.StatusText(), "sub-agents: 0")
 	})
 
-	t.Run("leaves the chat without a subagent line when the web-reader is disabled", func(t *testing.T) {
+	t.Run("leaves subagents out of the status line when none is enabled", func(t *testing.T) {
 		// given
 		installFakeWebReader(t, nil)
 
@@ -321,7 +323,7 @@ func TestTeamChatOption(t *testing.T) {
 		mainAgent := newMainAgent(t)
 		chatCore := chat.New("WARREN", mainAgent, team.ChatOption())
 		// then
-		assert.Empty(t, chatCore.Progress().Subagent)
+		assert.NotContains(t, chatCore.StatusText(), "sub-agents")
 	})
 }
 

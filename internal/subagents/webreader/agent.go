@@ -33,14 +33,15 @@ func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM
 
 	defer func() {
 		if err != nil {
-			closeFn()
+			_ = webPack.Close()
 		}
 	}()
 
 	// Initialize the agent
-	webReaderAgent, err := agent.New(ctx, agent.Config{Model: model, Effort: effort}, llmClient)
-	if err != nil {
-		return nil, fmt.Errorf("agent: %w", err)
+	agentConfig := agent.Config{Model: model, Effort: effort}
+
+	if _, err = llmClient.ModelInfo(ctx, model); err != nil {
+		return nil, fmt.Errorf("model: %w", err)
 	}
 
 	// Build prompt
@@ -55,7 +56,8 @@ func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM
 		Name:        name,
 		Description: description,
 		Prompt:      prompt.Build(prompt.Request{ToolInstructions: toolInstructions}),
-		Agent:       webReaderAgent,
+		LLM:         llmClient,
+		Agent:       agentConfig,
 		ToolBox:     toolBox,
 	}
 

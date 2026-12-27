@@ -16,7 +16,7 @@ var fileWriters = []string{"file_write", "file_edit", "file_delete"}
 
 var protectedPaths = []string{config.FileName, session.DirName}
 
-func guardFiles(_ context.Context, call llm.ToolCall) error {
+func guardFiles(_ context.Context, _ llm.Tool, call llm.ToolCall) error {
 	if !slices.Contains(fileWriters, call.Name) {
 		return nil
 	}

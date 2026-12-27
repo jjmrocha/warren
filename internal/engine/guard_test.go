@@ -31,7 +31,7 @@ func TestGuardFiles(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// when
-				result := guardFiles(t.Context(), testCase.call)
+				result := guardFiles(t.Context(), llm.Tool{Name: testCase.call.Name}, testCase.call)
 				// then
 				assert.ErrorIs(t, result, ErrProtectedPath)
 			})
@@ -54,7 +54,7 @@ func TestGuardFiles(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// when
-				result := guardFiles(t.Context(), testCase.call)
+				result := guardFiles(t.Context(), llm.Tool{Name: testCase.call.Name}, testCase.call)
 				// then
 				assert.NoError(t, result)
 			})
